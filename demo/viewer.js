@@ -451,6 +451,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     const animator = new AvatarAnimator(avatar, { fade: anim.fade });
     // this load's URL: a clip and the loop and in-place switches when it names them
     const asked = animParams(loadParams);
+    const before = anim.clip;
     if (asked.anim !== null) anim.clip = asked.anim;
     else if (!keepClip) anim.clip = 'idle';
     if (asked.inPlace !== null) {
@@ -460,7 +461,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (!set.get(anim.clip)) anim.clip = 'idle';
     const info = set.info(anim.clip);
     anim.category = info?.category ?? 'idle';
-    anim.loop = asked.loop ?? info?.loop ?? true;
+    // the same clip at another level keeps Loop as the visitor left it
+    const sameClip = keepClip && asked.anim === null && anim.clip === before;
+    if (asked.loop !== null || !sameClip) anim.loop = asked.loop ?? info?.loop ?? true;
     $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
     return { animator, set, skeleton, ownSkeleton: own !== null };
   }

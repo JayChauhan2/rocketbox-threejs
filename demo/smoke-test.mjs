@@ -893,6 +893,37 @@ try {
     });
   }
   if (opened && site) {
+    // The level picker compares levels on the same clip: Loop stays as it was
+    // set. The next avatar, and an address with loop=, set it anew.
+    const loopState = async () => ({
+      pressed: await page.locator('#anim-loop').getAttribute('aria-pressed'),
+      plays: (await page.evaluate(() => window.rocketboxDemo.animation()))?.loop,
+    });
+    const toLevel = async (lod) => {
+      await page.locator(`label[for="lod-${lod}"]`).click();
+      await page.waitForFunction((name) => window.rocketboxDemo.current()?.lod === name, lod, { timeout: TIMEOUT });
+    };
+    await page.goto(new URL(`?avatar=${id}&lod=mid`, base).href);
+    await shown(id);
+    await page.locator('#anim-loop').click();
+    await toLevel('low');
+    const kept = await loopState();
+    check('a level change keeps Loop switched off, and the clip plays once', kept.pressed === 'false' && kept.plays === false, JSON.stringify(kept));
+    if (cards.length > 1) {
+      await page.locator('#next').click();
+      await page.waitForFunction((name) => ![null, name].includes(window.rocketboxDemo.current()?.id ?? null), id, { timeout: TIMEOUT });
+      const next = await loopState();
+      check("the next avatar starts on its clip's own Loop default", next.pressed === 'true' && next.plays === true, JSON.stringify(next));
+    }
+    await page.goto(new URL(`?avatar=${id}&lod=mid&loop=false`, base).href);
+    await shown(id);
+    const linked = await loopState();
+    await toLevel('low');
+    const linkedLow = await loopState();
+    check('loop=false in the address switches Loop off, and a level change keeps it',
+      [linked, linkedLow].every((state) => state.pressed === 'false' && state.plays === false), JSON.stringify({ linked, linkedLow }));
+  }
+  if (opened && site) {
     // Capture the copied URL without touching the user's clipboard.
     await page.goto(new URL(`?avatar=${id}&lod=low&anim=walk&animTime=0.25&unrelated=1`, base).href);
     await shown(id);

@@ -32,6 +32,7 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - The nine translated READMEs say under Privacy, as the English one does, that the demo footer's Don't count me switch sets `skipgc`, so no counting requests are sent. Thanks to [@JayChauhan2](https://github.com/JayChauhan2) ([#354](https://github.com/ch-bas/rocketbox-threejs/pull/354), [#350](https://github.com/ch-bas/rocketbox-threejs/issues/350)).
 - `node examples/fetch-avatars.mjs <example> --base <url>` accepts a URL with a query or a fragment: the query goes on every request, and `index.json` is no longer blamed for a file outside the download folder. Thanks to [@imanhaikal](https://github.com/imanhaikal) ([#373](https://github.com/ch-bas/rocketbox-threejs/pull/373), [#368](https://github.com/ch-bas/rocketbox-threejs/issues/368)).
 - `loadAvatar` stops calling `onProgress` once its signal aborts, even when a custom loader keeps downloading. Thanks to [@guobingke](https://github.com/guobingke) ([#370](https://github.com/ch-bas/rocketbox-threejs/pull/370)).
+- Demo: a change of level keeps the Loop switch as it was set, so a clip set to play once no longer starts looping at the next level ([#367](https://github.com/ch-bas/rocketbox-threejs/issues/367)).
 
 ## [0.3.0] - 2026-12-24
 
