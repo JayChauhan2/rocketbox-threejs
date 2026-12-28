@@ -106,6 +106,33 @@ test('examples/README.md names the versions the Vite examples pin', () => {
   }
 });
 
+// Dependabot cannot edit an import map in a page, so these are moved by hand.
+test('the import maps and the face-tracking smoke test load the three.js the Vite examples pin', () => {
+  const wanted = pinned(VITE_EXAMPLES[0]).three;
+  for (const name of VITE_EXAMPLES) {
+    assert.equal(pinned(name).three, wanted, `edit examples/${name}/package.json: three.js differs from ${VITE_EXAMPLES[0]}`);
+  }
+  const named = readmeVersions('README.md').filter(([dependency]) => dependency === 'three');
+  assert.deepEqual(named, [['three', wanted]], `edit examples/README.md: the Vite examples pin three.js ${wanted}`);
+
+  const versionIn = (url) => url?.match(/\/three@([^/]+)(?:\/|$)/)?.[1];
+  const pages = readdirSync(here).filter((name) => existsSync(join(here, name, 'index.html')));
+  const withMap = [];
+  for (const name of pages) {
+    const map = read(name, 'index.html').match(/<script type="importmap">([\s\S]*?)<\/script>/);
+    if (!map) continue; // a Vite example: three comes from its package.json
+    withMap.push(name);
+    const { imports } = JSON.parse(map[1]);
+    for (const key of ['three', 'three/addons/']) {
+      assert.equal(versionIn(imports[key]), wanted, `edit examples/${name}/index.html: "${key}" in the import map`);
+    }
+  }
+  for (const name of PLAIN_EXAMPLES) assert.ok(withMap.includes(name), `examples/${name}/index.html has no import map`);
+
+  const origin = read('face-tracking', 'smoke.mjs').match(/const threeOrigin = '([^']+)'/)?.[1];
+  assert.equal(versionIn(origin), wanted, 'edit examples/face-tracking/smoke.mjs: threeOrigin');
+});
+
 test('the Pages workflow builds every Vite example in source mode', () => {
   const workflow = read('..', '.github', 'workflows', 'pages.yml');
   const loop = workflow.match(/for name in ([a-z -]+); do\n\s+\(\n\s+cd "examples\/\$name"\n[\s\S]*?\n\s+\)\n/);

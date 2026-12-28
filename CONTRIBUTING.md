@@ -252,6 +252,8 @@ node --test examples/examples.test.mjs
 
 Commit the three `package.json` and `package-lock.json` files with those three. The site does not wait for this: the Pages workflow builds the Vite examples on the repository's `src/lib/` (`--mode source`).
 
+When three.js moves in the `package.json` of the three Vite examples, move it by hand where Dependabot cannot: both three.js addresses in the import maps of `examples/plain-html/index.html`, `examples/cdn-library/index.html` and `examples/face-tracking/index.html`, `threeOrigin` in `examples/face-tracking/smoke.mjs`, the "pinned to" text in the READMEs of `plain-html` and `cdn-library`, and the three.js version under Versions in `examples/README.md` and in the READMEs of the Vite examples that name it. `node --test examples/examples.test.mjs` fails and names the file when an import map, `smoke.mjs` or `examples/README.md` was left behind.
+
 ## Licence
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE) of this repository. The avatars and animations themselves remain Microsoft's, under their own MIT licence ([LICENSE-ROCKETBOX.md](LICENSE-ROCKETBOX.md)).
