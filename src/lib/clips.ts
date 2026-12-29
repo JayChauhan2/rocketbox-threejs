@@ -287,7 +287,7 @@ export function scaleRootMotion(clip: AnimationClip, scale: number): AnimationCl
   if (Math.abs(scale - 1) < 1e-6) return clip;
   const tracks = clip.tracks.map((track) => {
     const parsed = PropertyBinding.parseTrackName(track.name);
-    if (parsed.propertyName !== 'position' || boneKey(parsed.nodeName) !== PELVIS) return track;
+    if (parsed.propertyName !== 'position' || !parsed.nodeName || boneKey(parsed.nodeName) !== PELVIS) return track;
     return copyTrack(
       track,
       track.name,
