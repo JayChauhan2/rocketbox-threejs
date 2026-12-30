@@ -264,6 +264,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 #viewer.viewer-failed { grid-template-columns: minmax(0, 1fr); }
 .stage .panel-head { position: absolute; top: 76px; left: 16px; right: 16px; }
 #viewer.viewer-failed .panel, #viewer.viewer-failed .stage-nav { display: none; }
+/* Until the viewer's script is in, the panel shows the avatar's name alone:
+   its controls, and Previous and Next, have nothing behind them yet. */
+#viewer:not(.viewer-on) .panel > :not(.panel-head), #viewer:not(.viewer-on) :is(#prev, #next) { display: none; }
 
 .panel {
   min-height: 0; overflow-y: auto; overscroll-behavior: contain;

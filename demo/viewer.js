@@ -1111,6 +1111,9 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     }
   });
 
+  // The controls are wired: the panel and Previous/Next show from here on (style.css).
+  $('viewer').classList.add('viewer-on');
+
   // For the headless leak check and screenshots.
   window.rocketboxDemo = {
     memory: () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0 }),

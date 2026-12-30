@@ -1336,6 +1336,49 @@ try {
     }
   }
 
+  // ---------- before the viewer's script is in (#87) ----------
+  // A card opens the viewer at once, and its script follows. Until it is in,
+  // the avatar's name shows and nothing that needs the script can be pressed.
+  {
+    const early = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await early.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      await early.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      await early.route((url) => /\/viewer[^/]*\.js$/.test(url.pathname), async (route) => {
+        await held;
+        await route.continue().catch(() => {});
+      });
+      const epage = await early.newPage();
+      try {
+        await epage.goto(base, { waitUntil: 'load' });
+        await epage.waitForFunction(() => document.body.dataset.app === 'ready', null, { timeout: TIMEOUT });
+        const script = epage.waitForRequest((r) => /\/viewer[^/]*\.js$/.test(new URL(r.url()).pathname), { timeout: TIMEOUT });
+        await epage.locator(`#grid a.avatar-card[data-id="${id}"]`).click();
+        await script;
+        const pressable = () => epage.evaluate(() => new Promise((done) => requestAnimationFrame(() => done({
+          title: document.getElementById('viewer-title').checkVisibility() ? document.getElementById('viewer-title').textContent : null,
+          shown: ['back', 'prev', 'next', 'talk', 'rotate', 'lighting', 'anim-loop', 'copy', 'reset', 'download']
+            .filter((name) => document.getElementById(name).checkVisibility()),
+        }))));
+        const before = await pressable();
+        const name = await epage.locator(`#grid a.avatar-card[data-id="${id}"] .card-title`).textContent();
+        check('before the viewer script is in, the avatar\'s name shows, with All avatars and no control that needs the script',
+          before.title === name && before.shown.join() === 'back', JSON.stringify(before));
+        release();
+        await epage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        const after = await pressable();
+        check('with the script in, the controls and Previous/Next show',
+          ['prev', 'next', 'talk', 'rotate', 'lighting', 'anim-loop', 'copy', 'download'].every((n) => after.shown.includes(n)), JSON.stringify(after));
+      } finally {
+        release();
+      }
+    } finally {
+      await early.close();
+    }
+  }
+
   // a late console message or request still counts
   await page.waitForTimeout(250);
 } catch (err) {
