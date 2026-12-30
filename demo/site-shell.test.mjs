@@ -131,3 +131,10 @@ test('each example has an h2 and links named after it', () => {
   // The page's headings step down one level at a time.
   assert.doesNotMatch(html, /<h3[\s>]/);
 });
+
+test('sliders are at least 24 px tall for a coarse pointer', () => {
+  const block = read('style.css').match(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/);
+  assert.ok(block, 'no (pointer: coarse) block');
+  const height = block[1].match(/input\[type="range"\]\s*\{[^}]*min-height:\s*(\d+)px;/);
+  assert.ok(height && Number(height[1]) >= 24, 'the sliders have no minimum height there');
+});

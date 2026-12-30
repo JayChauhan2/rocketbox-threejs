@@ -1101,6 +1101,23 @@ try {
   } finally {
     await assistive.close();
   }
+  // A phone: the face sliders are tall enough for a finger.
+  const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    await touch.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await touch.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    const tpage = await touch.newPage();
+    await tpage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'load' });
+    await tpage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+    const sliders = await tpage.evaluate(() => ({
+      coarse: window.matchMedia('(pointer: coarse)').matches,
+      heights: [...document.querySelectorAll('#morphs input[type="range"]')].map((input) => input.getBoundingClientRect().height),
+    }));
+    check('on a touch screen the face sliders are at least 24 px tall',
+      sliders.coarse && sliders.heights.length > 0 && Math.min(...sliders.heights) >= 24, JSON.stringify({ coarse: sliders.coarse, least: Math.min(...sliders.heights) }));
+  } finally {
+    await touch.close();
+  }
 
   // a late console message or request still counts
   await page.waitForTimeout(250);

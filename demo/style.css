@@ -114,6 +114,10 @@ input[type="search"]::placeholder { color: #8c96a1; }
 input:hover, select:hover { border-color: #46515d; }
 
 input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+/* A finger needs more than the 16 px a slider is by default. */
+@media (pointer: coarse) {
+  input[type="range"] { min-height: 24px; }
+}
 
 /* ---------- gallery ---------- */
 
