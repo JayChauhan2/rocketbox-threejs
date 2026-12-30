@@ -511,9 +511,17 @@ export class AvatarAnimator {
       // `.morphTargetInfluences[…]` and the like have no node name: they target the root as they are.
       const nodeName: string = parsed.nodeName ?? '';
       if (nodeName === '') {
-        steps.push({ track, name: track.name, bone: null, hold: false });
+        // A bare `.position` moves the animator's root: travel to hold when the root is a root node itself.
+        const hold =
+          inPlace &&
+          parsed.propertyName === 'position' &&
+          parsed.objectName === undefined &&
+          parsed.propertyIndex === undefined &&
+          this.motionNodes.has(this.root);
+        const up = hold ? this.restUp.get(this.root) : undefined;
+        steps.push({ track, name: track.name, bone: hold ? this.root : null, hold });
         kept.push(track.name);
-        key.push(track.name);
+        key.push(up ? `${track.name}\0${up.x},${up.y},${up.z}` : track.name);
         continue;
       }
       const bone = this.nodes.get(boneKey(nodeName));

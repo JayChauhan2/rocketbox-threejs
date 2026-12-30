@@ -525,6 +525,51 @@ describe('AvatarAnimator in place, review fixes', () => {
   });
 });
 
+describe('AvatarAnimator in place, a position track without a node name', () => {
+  const travel = (name: string) =>
+    new AnimationClip('walk', 1, [new VectorKeyframeTrack(name, [0, 1], [1, 0, 0, 3, 0.2, 2])]);
+  const rounded = (clip: AnimationClip) => [...(clip.tracks[0]?.values ?? [])].map((v) => Math.round(v * 1e6) / 1e6);
+
+  it('holds it when the animator is made on the top bone, as it holds the track that names the bone', () => {
+    const top = new Bone();
+    top.name = 'Bip01';
+    const pelvis = new Bone();
+    pelvis.name = 'Bip01 Pelvis';
+    top.add(pelvis);
+    new Group().add(top);
+    const animator = new AvatarAnimator(top, { fade: 0, bounds: false });
+
+    const bare = travel('.position');
+    const held = animator.bind(bare, true);
+    expect(held.tracks[0]?.name).toBe('.position');
+    expect(rounded(held)).toEqual([1, 0, 0, 1, 0.2, 0]);
+    expect(rounded(held)).toEqual(rounded(animator.bind(travel('Bip01.position'), true)));
+    // the source and the normal binding keep the travel
+    expect(rounded(bare)).toEqual([1, 0, 0, 3, 0.2, 2]);
+    expect(animator.bind(bare).tracks[0]?.values).toBe(bare.tracks[0]?.values);
+
+    animator.play(bare, { inPlace: true });
+    animator.update(0.5);
+    expect(top.position.toArray().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 0.1, 0]);
+    animator.dispose();
+  });
+
+  it('holds only the plain vector track', () => {
+    const top = new Bone();
+    top.name = 'Bip01';
+    const animator = new AvatarAnimator(top, { bounds: false });
+    const x = new AnimationClip('walk', 1, [new NumberKeyframeTrack('.position[x]', [0, 0.5, 1], [1, 2, 3])]);
+    expect(animator.bind(x, true).tracks[0]?.values).toBe(x.tracks[0]?.values);
+  });
+
+  it('keeps it as it is on an avatar, where it moves the scene and not a root node', async () => {
+    const avatar = await loadFixture();
+    const animator = new AvatarAnimator(avatar, { inPlace: true });
+    const bare = travel('.position');
+    expect(animator.bind(bare).tracks[0]?.values).toBe(bare.tracks[0]?.values);
+  });
+});
+
 describe('AvatarAnimator crossfades, review fixes', () => {
   const hold = (name: string, angle: number, duration = 9) =>
     new AnimationClip(name, duration, [
