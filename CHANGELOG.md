@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Fixed
-
-- Demo: the clip, the Loop switch and Copy link still match the avatar on screen after stepping to the next avatar and back while its clips load; the cancelled load had reset them.
-
 ## [0.3.1] - 2026-12-28
 
 Fixes and documentation after 0.3.0, nearly all from outside contributors, and one new example: the loader from a CDN in a single HTML file. The demo's Copy link keeps the Loop switch and the picked expression, a failed animation load keeps its message, and `fetch-avatars` explains a wrong `--base`. The library's API is unchanged.
@@ -27,6 +23,7 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - The examples and the repository's own tools use three.js 0.188.0, and the plain examples load it from jsDelivr through their import maps. The loader still supports three r160 and later.
 - The examples build with Vite 8.4.5, `@vitejs/plugin-react` 6.4.0 and TypeScript 7.1.2.
 - Tests: every one of the 14 small breakages of the library listed in #59 now fails a test, and CI enforces a coverage floor on `src/lib` (`npm run test:coverage`). Thanks to [@Hiue259](https://github.com/Hiue259) ([#372](https://github.com/ch-bas/rocketbox-threejs/pull/372), [#59](https://github.com/ch-bas/rocketbox-threejs/issues/59)).
+- Tests: the three.js version in every plain example's import map and in `examples/face-tracking/smoke.mjs` must match what the Vite examples pin and `examples/README.md` names; the failure names the file to edit. Thanks to [@hansliu-dev](https://github.com/hansliu-dev) ([#375](https://github.com/ch-bas/rocketbox-threejs/pull/375), [#369](https://github.com/ch-bas/rocketbox-threejs/issues/369)).
 - `scripts/check-release.mjs` also checks the `rocketbox-threejs` version in the examples' import maps: it must be exact, published, and the same as the `package.json` pins ([#100](https://github.com/ch-bas/rocketbox-threejs/issues/100)).
 
 ### Fixed
@@ -36,8 +33,10 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - The nine translated READMEs say under Privacy, as the English one does, that the demo footer's Don't count me switch sets `skipgc`, so no counting requests are sent. Thanks to [@JayChauhan2](https://github.com/JayChauhan2) ([#354](https://github.com/ch-bas/rocketbox-threejs/pull/354), [#350](https://github.com/ch-bas/rocketbox-threejs/issues/350)).
 - `node examples/fetch-avatars.mjs <example> --base <url>` accepts a URL with a query or a fragment: the query goes on every request, and `index.json` is no longer blamed for a file outside the download folder. Thanks to [@imanhaikal](https://github.com/imanhaikal) ([#373](https://github.com/ch-bas/rocketbox-threejs/pull/373), [#368](https://github.com/ch-bas/rocketbox-threejs/issues/368)).
 - `loadAvatar` stops calling `onProgress` once its signal aborts, even when a custom loader keeps downloading. Thanks to [@guobingke](https://github.com/guobingke) ([#370](https://github.com/ch-bas/rocketbox-threejs/pull/370)).
-- Demo: a change of level keeps the Loop switch as it was set, so a clip set to play once no longer starts looping at the next level ([#367](https://github.com/ch-bas/rocketbox-threejs/issues/367)).
-- `scaleRootMotion` now leaves a `.position` track on the scene root alone instead of throwing when scaling the pelvis.
+- Demo: the clip, the Loop switch and Copy link still match the avatar on screen after stepping to the next avatar and back while its clips load; the cancelled load had reset them. Thanks to [@arnobx86](https://github.com/arnobx86) ([#376](https://github.com/ch-bas/rocketbox-threejs/pull/376), [#366](https://github.com/ch-bas/rocketbox-threejs/issues/366)).
+- Demo: a change of level keeps the Loop switch as it was set, so a clip set to play once no longer starts looping at the next level. Thanks to [@VSK-18](https://github.com/VSK-18) ([#374](https://github.com/ch-bas/rocketbox-threejs/pull/374), [#367](https://github.com/ch-bas/rocketbox-threejs/issues/367)).
+- `AvatarAnimator.update(delta)` ignores a delta that is not a finite number (`NaN`, `±Infinity`) and warns once per animator, instead of leaving the clip, its weights and `mixer.time` as `NaN` so the avatar never moves again. Thanks to [@Beehtrix](https://github.com/Beehtrix) ([#378](https://github.com/ch-bas/rocketbox-threejs/pull/378), [#365](https://github.com/ch-bas/rocketbox-threejs/issues/365)).
+- `scaleRootMotion` no longer throws on a `.position` track that names no node: the track is passed through as it is. Thanks to [@guobingke](https://github.com/guobingke) ([#377](https://github.com/ch-bas/rocketbox-threejs/pull/377)).
 
 ## [0.3.0] - 2026-12-24
 

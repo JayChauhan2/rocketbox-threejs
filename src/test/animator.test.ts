@@ -1059,3 +1059,68 @@ describe('AvatarAnimator bound clips and their memory', () => {
     expect(animator.mixer.stats.bindings.total).toBe(1);
   });
 });
+
+describe('AvatarAnimator.update with a non-finite delta', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('ignores NaN and Infinity, warns once, and keeps the clip playing from the next frame', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const animator = new AvatarAnimator(await loadFixture());
+    const walk = animator.play(walkClip(), { fade: 0.3 });
+    // A frame loop without a first time stamp: the first delta is NaN.
+    let last: number | undefined;
+    const frame = (time: number) => {
+      const delta = (time - (last ?? NaN)) / 1000;
+      last = time;
+      animator.update(delta);
+    };
+    frame(1000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('non-finite delta (NaN)');
+    expect(walk.time).toBe(0);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(animator.mixer.time).toBe(0);
+    frame(1100);
+    expect(walk.time).toBeCloseTo(0.1);
+    expect(walk.getEffectiveWeight()).toBeGreaterThan(0);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(animator.mixer.time).toBeCloseTo(0.1);
+    // Further bad values are ignored and do not warn again.
+    animator.update(Infinity);
+    animator.update(NaN);
+    animator.update(-Infinity);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(walk.time).toBeCloseTo(0.1);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(Number.isFinite(animator.mixer.time)).toBe(true);
+  });
+
+  it('still plays in reverse with a negative delta and holds the pose while paused', async () => {
+    const animator = new AvatarAnimator(await loadFixture(), { fade: 0 });
+    const walk = animator.play(walkClip());
+    animator.update(0.5);
+    animator.update(-0.2);
+    expect(walk.time).toBeCloseTo(0.3);
+    animator.pause();
+    animator.update(0.5);
+    expect(walk.time).toBeCloseTo(0.3);
+    animator.resume();
+    animator.update(0.1);
+    expect(walk.time).toBeCloseTo(0.4);
+  });
+
+  it('warns once per animator, not once per frame', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = new AvatarAnimator(await loadFixture());
+    const b = new AvatarAnimator(await loadFixture());
+    a.play(walkClip());
+    a.update(NaN);
+    a.update(NaN);
+    expect(warn).toHaveBeenCalledTimes(1);
+    b.play(walkClip());
+    b.update(NaN);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
