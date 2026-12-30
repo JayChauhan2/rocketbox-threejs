@@ -192,6 +192,52 @@ describe('relative links and anchors', () => {
     ]);
   });
 
+  test('a full URL to a file of this repository on main is checked like the relative link', () => {
+    const own = 'https://github.com/someone/project';
+    const files = {
+      'package.json': JSON.stringify({ version: '1.2.0', workspaces: ['src'] }),
+      'src/package.json': JSON.stringify({ repository: { type: 'git', url: 'git+https://github.com/someone/project.git' } }),
+      'src/index.ts': 'export {};\n',
+      'docs/api.md': '# API\n\n## Face expressions\n',
+    };
+    const good = repo({
+      ...files,
+      'docs/wiki/Home.md': `[api](${own}/blob/main/docs/api.md#face-expressions) [file](${own}/blob/main/docs/api.md) [folder](${own}/tree/main/docs) [root](${own}/tree/main)\n[lines](${own}/blob/main/src/index.ts#L1-L20) [source](${own}/blob/main/docs/api.md?plain=1#L3) <${own.replace('someone', 'Someone')}/blob/main/docs/api.md#api>\n`,
+    });
+    assert.deepEqual(messages(checkLocalLinks(good, listMarkdownFiles(good))), []);
+
+    const bad = repo({
+      ...files,
+      'docs/wiki/Home.md': `# Home\n\n[gone](${own}/blob/main/docs/apii.md)\n[anchor](${own}/blob/main/docs/api.md#face-expresions)\n<a href="${own}/tree/main/examples">examples</a>\n`,
+    });
+    assert.deepEqual(messages(checkLocalLinks(bad, listMarkdownFiles(bad))), [
+      `docs/wiki/Home.md:3: link "${own}/blob/main/docs/apii.md": no file docs/apii.md`,
+      'docs/wiki/Home.md:4: anchor "#face-expresions": no such heading in docs/api.md',
+      `docs/wiki/Home.md:5: link "${own}/tree/main/examples": no file examples`,
+    ]);
+  });
+
+  test('a URL that names a tag, a commit, another branch, another repository or another site is left to the external run', () => {
+    const own = 'https://github.com/someone/project';
+    const root = repo({
+      'package.json': JSON.stringify({ version: '1.2.0', repository: 'github:someone/project' }),
+      'README.md': [
+        '# Title',
+        `[tag](${own}/blob/v1.2.0/docs/gone.md#nope)`,
+        `[commit](${own}/blob/0123456789abcdef0123456789abcdef01234567/docs/gone.md)`,
+        `[branch](${own}/tree/next/docs/gone)`,
+        '[other](https://github.com/someone/other/blob/main/docs/gone.md#nope)',
+        '[site](https://example.org/someone/project/blob/main/docs/gone.md)',
+        `[page](${own}/issues/3) [raw](https://raw.githubusercontent.com/someone/project/main/docs/gone.md)`,
+        '',
+      ].join('\n'),
+    });
+    assert.deepEqual(messages(checkLocalLinks(root, listMarkdownFiles(root))), []);
+    // and without a package.json that names the repository, no URL is read as a path
+    const unnamed = repo({ 'README.md': `[gone](${own}/blob/main/docs/gone.md)\n` });
+    assert.deepEqual(messages(checkLocalLinks(unnamed, listMarkdownFiles(unnamed))), []);
+  });
+
   test('an anchor to a translated heading is checked by its real anchor', () => {
     const root = repo({
       'README.hi.md': '# शीर्षक\n\n- [डाउनलोड](#डाउनलोड)\n- [क्विक स्टार्ट](#क्विक-स्टार्ट)\n- [गलत](#क्विक_स्टार्ट)\n\n## डाउनलोड\n\n## क्विक स्टार्ट\n',

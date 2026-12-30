@@ -144,6 +144,7 @@ node --test scripts/check-docs.test.mjs # the check's own tests
 The first command runs on every push and pull request (`.github/workflows/docs.yml`), needs no install and prints each problem as `file:line: what is wrong`:
 
 - a relative link or image must point at a file that exists, with the same upper and lower case, and an anchor (`#section`) at a heading of that file, by GitHub's anchor rules (also for headings that are not in Latin script);
+- a link to this repository's own file or folder written as a full URL (`https://github.com/ch-bas/rocketbox-threejs/blob/main/docs/api.md#face-expressions`, or `tree/main/…`), as the wiki pages and `src/README.md` must write it, is checked like the relative link: the path must exist in the checkout and the anchor must be a heading. A URL that names a tag, a commit, another branch or another repository is left to the external check;
 - a reference link (`[text][label]`) must have its `[label]: …` definition;
 - a `README.<language>.md` may be behind `README.md`, but must not differ from it. Section by section, everything a translation has must be in the English file: its headings, its code blocks (comments may be translated, the code may not; in a block without a language, the first column), its images and its link targets, in any order within the section. A heading, a changed line of code or a target that the English file does not have fails the check.
 

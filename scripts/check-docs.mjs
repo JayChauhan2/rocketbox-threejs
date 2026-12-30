@@ -20,6 +20,11 @@
 //     the same upper and lower case;
 //   - an anchor (#section) exists in the file it points at, by GitHub's rules
 //     for heading anchors;
+//   - a link to a file or folder of this repository written as a full URL,
+//     https://github.com/<owner>/<repo>/blob/main/<path> or …/tree/main/…,
+//     is checked like the relative link to that path, anchor included (the
+//     repository is the one package.json names). A URL that names a tag, a
+//     commit, another branch or another repository is left to --external;
 //   - a reference link ([text][label]) has its definition;
 // and, for every README.<language>.md next to README.md, section by section:
 //   - what the translation has must be in the English file: its headings,
@@ -430,6 +435,33 @@ export function isGithubRoute(dest) {
   return parts.length >= 2 && parts[0] === '..' && parts[1] === '..' && (parts.length === 2 || parts[2] === '' || GITHUB_ROUTES.has(parts[2]));
 }
 
+// The branch a full URL to one of the repository's own files has to name for
+// the file in the checkout to be the one it shows.
+const DEFAULT_BRANCH = 'main';
+
+/**
+ * The root-relative link ("/docs/api.md#section") that stands for `url` when
+ * it is the blob or tree page of a path on the default branch of the
+ * repository `slug` ("owner/name") on github.com. Null for anything else: a
+ * tag, a commit, another branch, another repository, another site.
+ */
+export function ownFileLink(url, slug) {
+  if (!slug || !/^https?:\/\//i.test(url) || /\s/.test(url)) return null;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if (parsed.hostname !== 'github.com' || parsed.port !== '') return null;
+  const parts = parsed.pathname.split('/').slice(1);
+  if (parts.length < 4 || `${parts[0]}/${parts[1]}`.toLowerCase() !== slug.toLowerCase()) return null;
+  if ((parts[2] !== 'blob' && parts[2] !== 'tree') || parts[3] !== DEFAULT_BRANCH) return null;
+  // with ?plain=1 the page shows the source, where an anchor is a line (#L10), not a heading
+  const hashAt = parsed.searchParams.get('plain') === '1' ? -1 : url.indexOf('#');
+  return `/${parts.slice(4).join('/')}${hashAt === -1 ? '' : url.slice(hashAt)}`;
+}
+
 // ---------------------------------------------------------------------------
 // Relative links and anchors
 
@@ -445,6 +477,7 @@ export function checkLocalLinks(root, files, config = DEFAULT_CONFIG) {
     return parsed.get(file);
   };
   const findings = [];
+  const slug = repositorySlug(root);
   for (const file of files) {
     const doc = parse(file);
     const wiki = isWikiPage(file, config);
@@ -453,10 +486,12 @@ export function checkLocalLinks(root, files, config = DEFAULT_CONFIG) {
     }
     for (const link of doc.links) {
       const { target, line } = link;
-      if (HAS_SCHEME.test(target) || target.startsWith('//')) continue;
-      const hashAt = target.indexOf('#');
-      const anchor = hashAt === -1 ? null : safeDecode(target.slice(hashAt + 1));
-      let rawPath = hashAt === -1 ? target : target.slice(0, hashAt);
+      // a full URL to a file of this repository on its default branch is read as the path it shows
+      const local = ownFileLink(target, slug) ?? target;
+      if (HAS_SCHEME.test(local) || local.startsWith('//')) continue;
+      const hashAt = local.indexOf('#');
+      const anchor = hashAt === -1 ? null : safeDecode(local.slice(hashAt + 1));
+      let rawPath = hashAt === -1 ? local : local.slice(0, hashAt);
       const queryAt = rawPath.indexOf('?');
       if (queryAt !== -1) rawPath = rawPath.slice(0, queryAt);
       rawPath = safeDecode(rawPath);
@@ -768,27 +803,38 @@ function githubSlug(repository) {
   return found ? `${found[1]}/${found[2]}` : null;
 }
 
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The repository, "owner/name", from the package.json at the root or those
+ * of its workspaces. Null when none names one.
+ */
+export function repositorySlug(root) {
+  const top = readJson(path.join(root, 'package.json'));
+  const workspaces = Array.isArray(top?.workspaces) ? top.workspaces.filter((w) => typeof w === 'string' && !/[*?]/.test(w)) : [];
+  for (const pkg of [top, ...workspaces.map((w) => readJson(path.join(root, w, 'package.json')))]) {
+    const slug = githubSlug(pkg?.repository);
+    if (slug) return slug;
+  }
+  return null;
+}
+
 /**
  * The repository and the tag of its current version, { slug, tag }, from the
  * package.json at the root and, for the repository, those of its workspaces.
  * Null when either is not known.
  */
 export function versionTag(root) {
-  const read = (file) => {
-    try {
-      return JSON.parse(readFileSync(file, 'utf8'));
-    } catch {
-      return null;
-    }
-  };
-  const top = read(path.join(root, 'package.json'));
+  const top = readJson(path.join(root, 'package.json'));
   if (typeof top?.version !== 'string' || !/^\d[\w.+-]*$/.test(top.version)) return null;
-  const workspaces = Array.isArray(top.workspaces) ? top.workspaces.filter((w) => typeof w === 'string' && !/[*?]/.test(w)) : [];
-  for (const pkg of [top, ...workspaces.map((w) => read(path.join(root, w, 'package.json')))]) {
-    const slug = githubSlug(pkg?.repository);
-    if (slug) return { slug, tag: `v${top.version}` };
-  }
-  return null;
+  const slug = repositorySlug(root);
+  return slug ? { slug, tag: `v${top.version}` } : null;
 }
 
 /** Whether `url` is a compare, release, tree, blob or archive page of the repository `slug` that names `tag`. */
@@ -992,7 +1038,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
         stdout.write(
           `${readFileSync(fileURLToPath(import.meta.url), 'utf8')
             .split('\n')
-            .slice(1, 41)
+            .slice(1, 46)
             .map((l) => l.replace(/^\/\/ ?/, ''))
             .join('\n')}\n`,
         );
