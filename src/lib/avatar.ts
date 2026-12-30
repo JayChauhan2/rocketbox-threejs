@@ -117,15 +117,22 @@ export interface MorphBinding {
 const LEVELS: readonly AvatarLodLevel[] = ['high', 'mid', 'low', 'full'];
 
 /**
- * The URL of an avatar file. Throws on an id that is empty or only
- * whitespace, on a file name ending in `.glb` (with the id and level to pass
- * instead), and on a level the pipeline does not write.
+ * The URL of an avatar file, from the id without the whitespace around it.
+ * Throws on an id that is empty or only whitespace, on one with `/` or `\`
+ * in it (the folder belongs in `baseUrl`), on a file name ending in `.glb`
+ * (with the id and level to pass instead), and on a level the pipeline does
+ * not write.
  */
 export function avatarUrl(ref: AvatarRef): string {
   // trimmed, so a file name pasted with a trailing space is caught too
   const trimmed = ref.id ? ref.id.trim() : '';
   if (!trimmed) {
     throw new Error('rocketbox-threejs: provide a non-empty avatar id, such as "Female_Adult_01"');
+  }
+  if (/[/\\]/.test(trimmed)) {
+    throw new Error(
+      `rocketbox-threejs: ${JSON.stringify(ref.id)} is a path, not an avatar id; the folder belongs in baseUrl`,
+    );
   }
   if (/\.glb$/i.test(trimmed)) {
     // '.glb' alone has no id in it to suggest
@@ -140,7 +147,7 @@ export function avatarUrl(ref: AvatarRef): string {
   if (!LEVELS.includes(lod)) {
     throw new Error(`rocketbox-threejs: unknown level ${JSON.stringify(lod)}; expected ${LEVELS.join(', ')}`);
   }
-  const file = `${encodeURIComponent(ref.id)}.${lod}.glb`;
+  const file = `${encodeURIComponent(trimmed)}.${lod}.glb`;
   return joinAssetUrl(ref.baseUrl ?? '', file);
 }
 

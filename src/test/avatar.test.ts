@@ -44,6 +44,20 @@ describe('avatarUrl', () => {
     expect(() => avatarUrl({ id: '' })).toThrow(/id/i);
   });
 
+  it('builds the URL from the trimmed id', () => {
+    expect(avatarUrl({ id: ' Female_Adult_01 ', baseUrl: '/a/' })).toBe('/a/Female_Adult_01.mid.glb');
+    expect(avatarUrl({ id: 'A b\n' })).toBe('A%20b.mid.glb');
+  });
+
+  it.each(['adults/Female_Adult_01', 'adults\\Female_Adult_01', '/Female_Adult_01', ' a/X.low.glb '])(
+    'refuses the path %j and says the folder belongs in baseUrl',
+    (id) => {
+      expect(() => avatarUrl({ id, baseUrl: '/a/' })).toThrow(
+        `rocketbox-threejs: ${JSON.stringify(id)} is a path, not an avatar id; the folder belongs in baseUrl`,
+      );
+    },
+  );
+
   it('keeps the query and fragment after the file name', () => {
     expect(avatarUrl({ id: 'Name', baseUrl: '/avatars?token=1' })).toBe('/avatars/Name.mid.glb?token=1');
     expect(avatarUrl({ id: 'A b', baseUrl: 'https://x.test/a/?v=2#mesh' })).toBe(
