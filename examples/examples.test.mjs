@@ -881,6 +881,69 @@ test('fetch-avatars: the avatar table leaves an out/ that holds a build as it is
   }
 });
 
+test('fetch-avatars: a redirect is followed on the host --base names and refused to another', async () => {
+  const { fetchExample, mayFollow } = await import('./fetch-avatars.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'rocketbox-fetch-redirect-'));
+  const quiet = { root, log: () => {} };
+  const glb = Buffer.from('not really a glb');
+  const index = JSON.stringify({
+    avatars: [{ id: 'Female_Adult_01', levels: { mid: { file: 'Female_Adult_01.mid.glb', sha256: createHash('sha256').update(glb).digest('hex') } } }],
+  });
+  // Another host that would serve a whole release of its own.
+  const elsewhere = [];
+  const other = createServer((request, response) => {
+    elsewhere.push(request.url);
+    response.writeHead(200).end(request.url.endsWith('index.json') ? index : glb);
+  });
+  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  const there = `http://127.0.0.1:${other.address().port}`;
+  const server = createServer((request, response) => {
+    const [, folder, file] = request.url.split('/');
+    const to = (location) => response.writeHead(302, { Location: location }).end();
+    if (folder === 'site') return response.writeHead(200).end(file === 'index.json' ? index : glb);
+    if (folder === 'moved') return to(`/site/${file}`); // the same host: followed
+    if (folder === 'away') return to(`${there}/site/${file}`); // index.json itself goes to the other host
+    if (folder === 'files-away') return file === 'index.json' ? response.writeHead(200).end(index) : to(`${there}/site/${file}`);
+    if (folder === 'round') return to(`${there}/back/${file}`); // would come back by way of the other host
+    if (folder === 'loop') return to(request.url);
+    if (folder === 'nowhere') return response.writeHead(302).end(); // a redirect without a Location
+    response.writeHead(404).end();
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const here = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const { dir } = await fetchExample('plain-html', { ...quiet, base: `${here}/moved/` });
+    assert.deepEqual(readFileSync(join(dir, 'Female_Adult_01.mid.glb')), glb);
+    rmSync(join(root, 'examples'), { recursive: true });
+
+    for (const [folder, file] of [['away', 'index.json'], ['files-away', 'Female_Adult_01.mid.glb'], ['round', 'index.json']]) {
+      await assert.rejects(fetchExample('plain-html', { ...quiet, base: `${here}/${folder}/` }), (error) => {
+        assert.ok(error.message.includes(`could not fetch ${here}/${folder}/${file}: ${here} redirects it to ${there}`), error.message);
+        assert.match(error.message, /--base/);
+        return true;
+      });
+    }
+    assert.deepEqual(elsewhere, [], 'the other host was asked for something');
+    await assert.rejects(fetchExample('plain-html', { ...quiet, base: `${here}/loop/` }), /could not fetch .*\/loop\/index\.json: more than 20 redirects/);
+    await assert.rejects(fetchExample('plain-html', { ...quiet, base: `${here}/nowhere/` }), /nowhere\/index\.json answered HTTP 302/);
+    assert.deepEqual(readdirSync(root), []);
+
+    const follows = (from, to) => mayFollow(new URL(from), new URL(to));
+    assert.ok(follows('https://site.example/a/index.json', 'https://site.example/b/index.json'));
+    assert.ok(follows('http://site.example/index.json', 'https://site.example/index.json'), 'the https address of the same host');
+    assert.ok(!follows('https://site.example/index.json', 'http://site.example/index.json'));
+    assert.ok(!follows('http://site.example:8080/index.json', 'https://site.example/index.json'));
+    assert.ok(!follows('http://site.example/index.json', 'https://site.example:8443/index.json'));
+    assert.ok(!follows('http://site.example/index.json', 'https://cdn.example/index.json'));
+    assert.ok(!follows('https://site.example/index.json', 'https://site.example.evil.invalid/index.json'));
+    assert.ok(!follows('https://site.example/index.json', 'file:///etc/hosts'));
+  } finally {
+    server.close();
+    other.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('fetch-avatars: the failure lines say what went wrong', async () => {
   const { fetchExample, filesFor } = await import('./fetch-avatars.mjs');
   const root = mkdtempSync(join(tmpdir(), 'rocketbox-fetch-errors-'));

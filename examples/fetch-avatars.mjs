@@ -3,6 +3,8 @@
 // index.json. For react-avatar-table the folder is the repository's out/: an
 // out/ that already holds a build, another release or a file that differs from
 // the site's is left as it is, and the command says so.
+// A redirect is followed on the host --base names (and from its http address
+// to its https one); a redirect to another host is refused.
 //
 //   node examples/fetch-avatars.mjs plain-html
 //   node examples/fetch-avatars.mjs cdn-library
@@ -26,6 +28,8 @@ import { MANIFEST_PLACES } from './react-avatar-table/avatar-manifest.js';
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DEFAULT_BASE = 'https://ch-bas.github.io/rocketbox-threejs/';
 const TIMEOUT_MS = 60_000;
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 20;
 
 const USAGE = `Fetch the avatar files an example needs from the project site.
 
@@ -149,16 +153,43 @@ function placeFor(file, dir, baseUrl) {
   }
 }
 
+/**
+ * Whether a download asked of `from` may follow a redirect to `to`: the same
+ * origin, or the https address of the same host when `from` is plain http on
+ * the default port. Anywhere else is not the place --base named.
+ */
+export function mayFollow(from, to) {
+  if (to.origin === from.origin) return true;
+  return from.protocol === 'http:' && to.protocol === 'https:' && to.hostname === from.hostname && !from.port && !to.port;
+}
+
 async function download(url, timeout) {
+  const asked = new URL(url);
+  const signal = AbortSignal.timeout(timeout);
+  let at = asked;
   let response;
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-  } catch (error) {
-    const why = error?.name === 'TimeoutError' ? `no answer within ${timeout / 1000} s` : (error?.cause?.message ?? error?.message ?? error);
-    throw new Error(
-      `could not fetch ${url}: ${why}. The download needs the network: check the connection (and --base), or skip the download and add ?base=${DEFAULT_BASE} to the page URL`,
-    );
+  // Redirects are followed here, one at a time, so that one to another host is seen before anything is asked of it.
+  for (let hops = 0; ; hops += 1) {
+    try {
+      response = await fetch(at, { signal, redirect: 'manual' });
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      const why = error?.name === 'TimeoutError' ? `no answer within ${timeout / 1000} s` : (error?.cause?.message ?? error?.message ?? error);
+      throw new Error(
+        `could not fetch ${url}: ${why}. The download needs the network: check the connection (and --base), or skip the download and add ?base=${DEFAULT_BASE} to the page URL`,
+      );
+    }
+    const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null;
+    if (!location || !URL.canParse(location, at)) break;
+    const to = new URL(location, at);
+    await response.body?.cancel();
+    if (!mayFollow(asked, to)) {
+      throw new Error(
+        `could not fetch ${url}: ${at.origin} redirects it to ${to.origin}, and a download is followed only on the host --base names, so nothing was fetched from there. If the files have moved, give their new address with --base`,
+      );
+    }
+    if (hops === MAX_REDIRECTS) throw new Error(`could not fetch ${url}: more than ${MAX_REDIRECTS} redirects`);
+    at = to;
   }
   throw new Error(`${url} answered HTTP ${response.status}`);
 }
