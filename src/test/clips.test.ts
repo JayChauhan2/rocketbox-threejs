@@ -135,6 +135,16 @@ describe('scaleRootMotion', () => {
     expect(scaleRootMotion(clip, 1)).toBe(clip);
   });
 
+  it('leaves a position track on the scene root alone when scaling the pelvis', () => {
+    const clip = walk();
+    const root = new VectorKeyframeTrack('.position', [0, 1], [0, 0, 0, 2, 0, 0]);
+    clip.tracks.unshift(root);
+
+    const half = scaleRootMotion(clip, 0.5);
+    expect(half.tracks[0]).toBe(root);
+    expect(half.tracks[1]?.values[1]).toBeCloseTo(0.45);
+  });
+
   it('copies only the pelvis values: every other track and all key times are shared', () => {
     const clip = walk();
     clip.tracks.push(new VectorKeyframeTrack('Bip01_L_Thigh.position', [0, 1], [0, 0.1, 0, 0, 0.1, 0]));
