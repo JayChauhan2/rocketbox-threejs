@@ -156,7 +156,7 @@ Rocketbox 的动画制作在两套骨骼上，一套女性，一套男性。[候
 
 ## 快速上手
 
-可直接参考的可运行示例位于 [`examples/`](examples/)：一个无需构建步骤的 HTML 单文件、基于 Vite 的加载器示例（两个细节层级的人群）、React Three Fiber、MediaPipe 面部捕捉，以及用 FrontFamily 构建的头像表格和 three.js 查看器（[`examples/react-avatar-table/`](examples/react-avatar-table/)）。也可以[在演示网站上在线试用](https://ch-bas.github.io/rocketbox-threejs/#examples)。
+可直接参考的可运行示例位于 [`examples/`](examples/)：一个无需构建步骤的 HTML 单文件、通过 import map 从 CDN 加载的加载器示例（同样无需构建步骤）、基于 Vite 的加载器示例（两个细节层级的人群）、React Three Fiber、MediaPipe 面部捕捉，以及用 FrontFamily 构建的头像表格和 three.js 查看器（[`examples/react-avatar-table/`](examples/react-avatar-table/)）。也可以[在演示网站上在线试用](https://ch-bas.github.io/rocketbox-threejs/#examples)。
 
 从 npm 安装加载器；three.js 是 peer dependency。该包仅支持 ESM（没有 CommonJS 构建）：请用 `import` 加载，或在 Node 22.12+ 和 20.19+ 上用 `require()` 加载；更旧的版本请使用 `await import('rocketbox-threejs')`：
 
@@ -450,7 +450,7 @@ pipeline/   下载（download.mjs）、Blender 转换（convert.py）、
             convert-anim.py、build-anims.mjs）
 src/        rocketbox-threejs 加载器：lib/（源码）、test/（Vitest）
 demo/       用于浏览转换后虚拟形象的 Vite 页面
-examples/   可运行示例：纯 HTML、Vite、React Three Fiber、面部捕捉、头像表格
+examples/   可运行示例：纯 HTML、从 CDN 加载的加载器、Vite、React Three Fiber、面部捕捉、头像表格
 docs/       各阶段报告、上游目录、API 参考
 cache/      下载的源文件（不提交）
 out/        构建输出：.glb 文件、thumbs/、animations/、raw/、report.json、
@@ -476,7 +476,7 @@ out/        构建输出：.glb 文件、thumbs/、animations/、raw/、report.j
 
 ## 隐私
 
-演示页面使用 [GoatCounter](https://www.goatcounter.com/) 统计访问量：不使用 Cookie，不收集个人数据。它会记录浏览了哪些页面和虚拟形象、使用的级别，以及使用了哪些控件（Talk、Copy、光照、筛选、按形态键名称区分的面部滑块）。在搜索框中输入的文字永远不会被发送。加载器库和 `.glb` 文件不包含任何跟踪代码。
+演示页面使用 [GoatCounter](https://www.goatcounter.com/) 统计访问量：不使用 Cookie，不收集个人数据。它会记录浏览了哪些页面和虚拟形象、使用的级别，以及使用了哪些控件（Talk、Copy、光照、筛选、按形态键名称区分的面部滑块）。在搜索框中输入的文字永远不会被发送。页脚的 Don't count me 开关会在此浏览器中设置 GoatCounter 的 `skipgc` 标志，因此该浏览器不会发送任何统计请求。加载器库和 `.glb` 文件不包含任何跟踪代码。
 
 ## 致谢与许可
 

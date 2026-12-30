@@ -2,6 +2,7 @@
 // for ?avatar=…, the 3D viewer. The viewer (and three.js) loads only when first opened.
 
 import catalog from 'virtual:catalog';
+import { announce } from './avatars.js';
 import { DEFAULT_LOD, EXAMPLES_HASH, NO_PROFESSION, facets, filterAvatars, mergeAvatars, pageMeta, resolveRequest, viewFor } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -379,6 +380,10 @@ async function route({ traversal = false } = {}) {
   $('examples').hidden = true;
   setExamplesCurrent(false);
   $('viewer').hidden = false;
+  // Stepped to another avatar inside the viewer: the focus stays where it is
+  // (Previous, Next, the canvas), so the name is said. From the gallery the
+  // title takes the focus and is read as that.
+  if (!fromList && $('viewer-title').textContent !== avatar.name) announce($('announce'), `Showing ${avatar.name}`);
   $('viewer-title').textContent = avatar.name;
   $('viewer-tags').replaceChildren(...avatarTags(avatar));
   if (fromList && document.body.dataset.app === 'ready') {

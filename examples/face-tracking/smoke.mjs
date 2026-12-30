@@ -18,7 +18,7 @@ try {
   process.exit(1);
 }
 const mediaOrigin = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
-const threeOrigin = 'https://cdn.jsdelivr.net/npm/three@0.187.0';
+const threeOrigin = 'https://cdn.jsdelivr.net/npm/three@0.188.0';
 const tracker = `
 export const FilesetResolver = { forVisionTasks: async () => ({}) };
 export const FaceLandmarker = {

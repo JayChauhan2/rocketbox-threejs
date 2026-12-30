@@ -6,6 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
+Fixes and documentation after 0.3.0, nearly all from outside contributors, and one new example: the loader from a CDN in a single HTML file. The demo's Copy link keeps the Loop switch and the picked expression, a failed animation load keeps its message, and `fetch-avatars` explains a wrong `--base`. The library's API is unchanged.
+
+### Added
+
+- New example `examples/cdn-library/`: one HTML file that loads `rocketbox-threejs` and three.js from one jsDelivr import map, with no install and no build step, plays `idle` and waves on a button. It is live on the demo site's Examples page. Thanks to [@DYNOSuprovo](https://github.com/DYNOSuprovo) ([#322](https://github.com/ch-bas/rocketbox-threejs/pull/322), [#100](https://github.com/ch-bas/rocketbox-threejs/issues/100)).
+- Demo: Copy link keeps the Loop switch when it differs from the clip's default (`loop=true` or `loop=false`) and the picked expression (`expression=<name>`), and the opened link shows both as copied. Thanks to [@JayChauhan2](https://github.com/JayChauhan2) ([#353](https://github.com/ch-bas/rocketbox-threejs/pull/353), [#347](https://github.com/ch-bas/rocketbox-threejs/issues/347)).
+
+### Changed
+
+- Docs: the wiki pages "Getting started" and "Rig and animation" and the npm README describe `play(clip, { then })`, `pause()`, `resume()` and `paused`. Thanks to [@NeonKern3l](https://github.com/NeonKern3l) ([#356](https://github.com/ch-bas/rocketbox-threejs/pull/356), [#349](https://github.com/ch-bas/rocketbox-threejs/issues/349)).
+- Wiki: Home and Getting started link to the live demo. Thanks to [@TEJAS-KATKAR](https://github.com/TEJAS-KATKAR) ([#352](https://github.com/ch-bas/rocketbox-threejs/pull/352), [#39](https://github.com/ch-bas/rocketbox-threejs/issues/39)).
+- The linked-folder tests in `scripts/` and `pipeline/` make directory junctions on Windows, so they run without symlink privileges. Thanks to [@guobingke](https://github.com/guobingke) ([#362](https://github.com/ch-bas/rocketbox-threejs/pull/362), [#267](https://github.com/ch-bas/rocketbox-threejs/issues/267)).
+- The examples and the repository's own tools use three.js 0.188.0, and the plain examples load it from jsDelivr through their import maps. The loader still supports three r160 and later.
+- The examples build with Vite 8.4.5, `@vitejs/plugin-react` 6.4.0 and TypeScript 7.1.2.
+- Tests: every one of the 14 small breakages of the library listed in #59 now fails a test, and CI enforces a coverage floor on `src/lib` (`npm run test:coverage`). Thanks to [@Hiue259](https://github.com/Hiue259) ([#372](https://github.com/ch-bas/rocketbox-threejs/pull/372), [#59](https://github.com/ch-bas/rocketbox-threejs/issues/59)).
+- Tests: the three.js version in every plain example's import map and in `examples/face-tracking/smoke.mjs` must match what the Vite examples pin and `examples/README.md` names; the failure names the file to edit. Thanks to [@hansliu-dev](https://github.com/hansliu-dev) ([#375](https://github.com/ch-bas/rocketbox-threejs/pull/375), [#369](https://github.com/ch-bas/rocketbox-threejs/issues/369)).
+- The docs check also verifies full github.com links to this repository's own files on `main`, as the wiki and the npm README write them: a missing file or a misspelt heading fails on the pull request.
+- `scripts/check-release.mjs` also checks the `rocketbox-threejs` version in the examples' import maps: it must be exact, published, and the same as the `package.json` pins ([#100](https://github.com/ch-bas/rocketbox-threejs/issues/100)).
+- Demo: the Examples page names each link after its example ("Open Plain HTML live") and its cards sit under `h2` headings; the face sliders are 24 px tall on touch screens; the viewer's canvas says which keys it takes, and W A S D turn the view while plus and minus zoom; stepping to another avatar and copying a link or the code are announced to screen readers ([#40](https://github.com/ch-bas/rocketbox-threejs/issues/40)).
+- Demo: an avatar shows as soon as its own file is in; its clip set downloads beside it and the clips start when they arrive, with "Loading animations…" in the Animation card until then ([#86](https://github.com/ch-bas/rocketbox-threejs/issues/86)). Until the viewer's script is in, the viewer shows the avatar's name and All avatars only, not controls that do nothing ([#87](https://github.com/ch-bas/rocketbox-threejs/issues/87)).
+- The React Three Fiber example plays a clip on each person through an `AvatarAnimator` updated in `useFrame`, and its README shows the same on a drei `useGLTF` clone, with the clean-up. `examples/fetch-avatars.mjs react-three-fiber` downloads both clip sets too ([#102](https://github.com/ch-bas/rocketbox-threejs/issues/102)).
+- `scripts/publish-release.sh` refuses a commit that is not on `origin/main` and stops on uncommitted changes, on failed avatars and on avatars that differ from the catalogue (`--allow-partial` turns the last two into warnings). CONTRIBUTING lists the release steps in order ([#70](https://github.com/ch-bas/rocketbox-threejs/issues/70), [#20](https://github.com/ch-bas/rocketbox-threejs/issues/20)).
+- The Pages workflow deploys nothing while `package.json` is ahead of the latest release, so a merged release pull request no longer puts the new site on the previous release's files ([#23](https://github.com/ch-bas/rocketbox-threejs/issues/23)).
+
+### Fixed
+
+- Demo: "Animations could not load for this avatar." shows again after stepping to the next avatar and back before it arrives; the cancelled load had hidden it. Thanks to [@emirhanayyildiz](https://github.com/emirhanayyildiz) ([#351](https://github.com/ch-bas/rocketbox-threejs/pull/351), [#346](https://github.com/ch-bas/rocketbox-threejs/issues/346)).
+- `fetch-avatars`: a `--base` that is not an `http(s)` URL (`foo`, `localhost:8080`, `file:///…`) gives a line that names the option and the value, in place of a bare "Invalid URL". Thanks to [@gavloz-dev](https://github.com/gavloz-dev) ([#355](https://github.com/ch-bas/rocketbox-threejs/pull/355), [#348](https://github.com/ch-bas/rocketbox-threejs/issues/348)).
+- The nine translated READMEs say under Privacy, as the English one does, that the demo footer's Don't count me switch sets `skipgc`, so no counting requests are sent. Thanks to [@JayChauhan2](https://github.com/JayChauhan2) ([#354](https://github.com/ch-bas/rocketbox-threejs/pull/354), [#350](https://github.com/ch-bas/rocketbox-threejs/issues/350)).
+- `node examples/fetch-avatars.mjs <example> --base <url>` accepts a URL with a query or a fragment: the query goes on every request, and `index.json` is no longer blamed for a file outside the download folder. Thanks to [@imanhaikal](https://github.com/imanhaikal) ([#373](https://github.com/ch-bas/rocketbox-threejs/pull/373), [#368](https://github.com/ch-bas/rocketbox-threejs/issues/368)).
+- `loadAvatar` stops calling `onProgress` once its signal aborts, even when a custom loader keeps downloading. Thanks to [@guobingke](https://github.com/guobingke) ([#370](https://github.com/ch-bas/rocketbox-threejs/pull/370)).
+- Demo: the clip, the Loop switch and Copy link still match the avatar on screen after stepping to the next avatar and back while its clips load; the cancelled load had reset them. Thanks to [@arnobx86](https://github.com/arnobx86) ([#376](https://github.com/ch-bas/rocketbox-threejs/pull/376), [#366](https://github.com/ch-bas/rocketbox-threejs/issues/366)).
+- Demo: a change of level keeps the Loop switch as it was set, so a clip set to play once no longer starts looping at the next level. Thanks to [@VSK-18](https://github.com/VSK-18) ([#374](https://github.com/ch-bas/rocketbox-threejs/pull/374), [#367](https://github.com/ch-bas/rocketbox-threejs/issues/367)).
+- `AvatarAnimator.update(delta)` ignores a delta that is not a finite number (`NaN`, `±Infinity`) and warns once per animator, instead of leaving the clip, its weights and `mixer.time` as `NaN` so the avatar never moves again. Thanks to [@Beehtrix](https://github.com/Beehtrix) ([#378](https://github.com/ch-bas/rocketbox-threejs/pull/378), [#365](https://github.com/ch-bas/rocketbox-threejs/issues/365)).
+- `scaleRootMotion` no longer throws on a `.position` track that names no node: the track is passed through as it is. Thanks to [@guobingke](https://github.com/guobingke) ([#377](https://github.com/ch-bas/rocketbox-threejs/pull/377)).
+- `avatarFromGltf`, `new AvatarAnimator`, `avatarLod`, `attachToHand` and `restMeasures` say what they got when the first argument is wrong, for example the scene in place of the glTF; `getBone` returns `undefined` for a name that is not a string.
+- `avatarUrl` builds the URL from the id without the whitespace around it, and refuses an id with a `/` or `\` in it: the folder belongs in `baseUrl`.
+- `examples/fetch-avatars.mjs` refuses a download that is redirected to another host than `--base` names, before anything is asked of that host.
+- `inPlace` holds a `.position` track without a node name when the animator is made on the skeleton's top bone.
+
 ## [0.3.0] - 2026-12-24
 
 A release mostly from outside contributors. The library's `AvatarAnimator` can play a clip once and go on to the next, and pause and resume. The demo gets a Copy link button that keeps the pose, clip and lighting, stops drawing when nothing moves, and no longer downloads every avatar passed while stepping. A new command fetches the avatar files an example needs, and the TypeScript examples in the docs are type-checked on every pull request.
@@ -86,7 +128,7 @@ New features for the library, the pipeline, the demo and the examples, with many
 
 ### Changed
 
-- When `loadAvatar` fails on a bare name such as `Female_Adult_01`, the error says to pass `{ id: 'Female_Adult_01' }` instead. Thanks to [@robotswr12ll-glitch](https://github.com/robotswr12ll-glitch) ([#251](https://github.com/ch-bas/rocketbox-threejs/pull/251), [#244](https://github.com/ch-bas/rocketbox-threejs/issues/244)).
+- When `loadAvatar` fails on a bare name such as `Female_Adult_01`, the error says to pass `{ id: 'Female_Adult_01' }` instead. Thanks to @robotswr12ll-glitch ([#251](https://github.com/ch-bas/rocketbox-threejs/pull/251), [#244](https://github.com/ch-bas/rocketbox-threejs/issues/244)).
 - `loadClipSet` uses `defaultAvatarLoader()` when no loader is given, as `loadAvatar` does, and takes an `onProgress` option. A loader of your own without a meshopt decoder gets `MeshoptDecoder` set on it (keeping any decoder you set yourself). `clipSetUrl` also takes `{ baseUrl }`, and `hair: { alphaTest: undefined }` keeps the default. Thanks to [@pranaykhodade1922-dot](https://github.com/pranaykhodade1922-dot) ([#236](https://github.com/ch-bas/rocketbox-threejs/pull/236), [#12](https://github.com/ch-bas/rocketbox-threejs/issues/12)).
 - Demo: with reduced motion set, the viewer opens paused on a posed frame and the camera has no damping; once the visitor presses Play, the next avatars keep playing. Thanks to [@pp2561291-oss](https://github.com/pp2561291-oss) ([#108](https://github.com/ch-bas/rocketbox-threejs/pull/108), [#41](https://github.com/ch-bas/rocketbox-threejs/issues/41)).
 - The build pipeline no longer gzips the raw Blender export to measure a size nothing reads, and `full` reuses the textures `mid` encoded at the same 1024 size instead of encoding them again. The output files are unchanged; `out/report.json` entries no longer carry `raw.gzipBytes`. Thanks to [@kanalia7355](https://github.com/kanalia7355) ([#222](https://github.com/ch-bas/rocketbox-threejs/pull/222), [#178](https://github.com/ch-bas/rocketbox-threejs/issues/178)).
@@ -271,7 +313,8 @@ The first release: all 115 Microsoft Rocketbox avatars as optimised glTF, in fou
 - Demo: URL parameters (`anim`, `inplace`, `animTime`, `view`) apply to the avatar they open, not to every later one; `inplace` takes 0, false, off or no; a finished play-once clip replays on a second click.
 - Samples fall back to the child's gender for the clip set.
 
-[Unreleased]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ch-bas/rocketbox-threejs/compare/v0.1.5...v0.2.0

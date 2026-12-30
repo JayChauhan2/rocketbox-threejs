@@ -61,12 +61,12 @@ No. The files are standard glTF and load with `GLTFLoader` once `setMeshoptDecod
 
 ## Can I use it with React Three Fiber?
 
-Yes. The loader returns a plain three.js `Object3D` (`avatar.scene`), which you can mount with `<primitive>`. Load it in an effect and dispose it in the clean-up:
+Yes. The loader returns a plain three.js `Object3D` (`avatar.scene`), which you can mount with `<primitive>`. Load it in an effect and dispose it in the clean-up. This component also plays the `idle` clip: the animator is updated in `useFrame`, whose second argument is the seconds since the last frame.
 
 ```tsx
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useState } from 'react';
-import { type Avatar, AvatarAnimator, loadAvatar } from 'rocketbox-threejs';
+import { type Avatar, AvatarAnimator, clipSetUrl, clipSkeletonFor, loadAvatar, loadClipSet } from 'rocketbox-threejs';
 
 export function RocketboxAvatar({ id }: { id: string }) {
   const [avatar, setAvatar] = useState<Avatar | null>(null);
@@ -77,12 +77,17 @@ export function RocketboxAvatar({ id }: { id: string }) {
     let loaded: Avatar | null = null;
     let anim: AvatarAnimator | null = null;
     loadAvatar({ id, baseUrl: '/avatars' }, { castShadow: true })
-      .then((a) => {
+      .then(async (a) => {
         if (!alive) return a.dispose();
         loaded = a;
         anim = new AvatarAnimator(a);
         setAvatar(a);
         setAnimator(anim);
+        // The clip set of the avatar's skeleton. Every component that asks for
+        // the same URL shares one download and one set.
+        const clips = await loadClipSet(clipSetUrl(clipSkeletonFor(a) ?? 'female', '/avatars/animations/'));
+        const idle = clips.clipFor('idle', a);
+        if (alive && idle) anim.play(idle);
       })
       .catch((error: unknown) => console.error(error));
     return () => {
@@ -98,7 +103,7 @@ export function RocketboxAvatar({ id }: { id: string }) {
 }
 ```
 
-If you load through drei's `useGLTF` instead, the glTF is cached and shared. Do not hand that cached scene to `avatarFromGltf`: it takes ownership of the glTF's resources, and the avatar's `dispose()` would free what the cache, and every component that took the scene from it, still use.
+If you load through drei's `useGLTF` instead, the glTF is cached and shared. Do not hand that cached scene to `avatarFromGltf`: it takes ownership of the glTF's resources, and the avatar's `dispose()` would free what the cache, and every component that took the scene from it, still use. Clips still play on it: make a `SkeletonUtils.clone` of the cached scene per person and give that to `new AvatarAnimator(copy)`; `clipSkeletonFor(copy)` and `clips.clipFor('idle', copy)` take it too. On unmount, call `skeleton.dispose()` on the clone's skinned meshes, or each mount leaves its bone textures on the GPU. The [React Three Fiber example's README](https://github.com/ch-bas/rocketbox-threejs/tree/main/examples/react-three-fiber#with-dreis-usegltf-instead) has the whole component.
 
 ## Why does `getBone('Bip01')` return `undefined`?
 

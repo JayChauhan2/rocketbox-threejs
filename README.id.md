@@ -156,7 +156,7 @@ Berkas FBX sumber dari klip-klip ini berukuran 133.8 MB, sehingga berkas glTF-ny
 
 ## Mulai cepat
 
-Contoh siap jalan yang dapat Anda salin tersedia di [`examples/`](examples/): satu berkas HTML tanpa langkah build, loader dengan Vite (kerumunan dengan dua level detail), React Three Fiber, face tracking dengan MediaPipe, dan tabel avatar yang dibuat dengan FrontFamily di samping penampil three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Anda juga dapat [mencobanya langsung di situs demo](https://ch-bas.github.io/rocketbox-threejs/#examples).
+Contoh siap jalan yang dapat Anda salin tersedia di [`examples/`](examples/): satu berkas HTML tanpa langkah build, loader dari CDN melalui import map (juga tanpa langkah build), loader dengan Vite (kerumunan dengan dua level detail), React Three Fiber, face tracking dengan MediaPipe, dan tabel avatar yang dibuat dengan FrontFamily di samping penampil three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Anda juga dapat [mencobanya langsung di situs demo](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Instal loader dari npm; three.js adalah peer dependency. Paket ini hanya ESM (tidak ada build CommonJS): muat dengan `import`, atau dengan `require()` di Node 22.12+ dan 20.19+; di versi yang lebih lama gunakan `await import('rocketbox-threejs')`:
 
@@ -450,7 +450,7 @@ pipeline/   unduhan (download.mjs), konversi Blender (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        loader rocketbox-threejs: lib/ (sumber), test/ (Vitest)
 demo/       halaman Vite untuk menjelajahi avatar hasil konversi
-examples/   contoh siap jalan: HTML biasa, Vite, React Three Fiber, face tracking, tabel avatar
+examples/   contoh siap jalan: HTML biasa, loader dari CDN, Vite, React Three Fiber, face tracking, tabel avatar
 docs/       laporan fase, katalog upstream, referensi API
 cache/      berkas sumber yang diunduh (tidak di-commit)
 out/        hasil build: berkas .glb, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ Laporan bug, masalah avatar, dan pull request sangat diterima: lihat [CONTRIBUTI
 
 ## Privasi
 
-Halaman demo menghitung kunjungan dengan [GoatCounter](https://www.goatcounter.com/): tanpa cookie dan tanpa data pribadi. Halaman ini mencatat halaman dan avatar mana yang dilihat, pada level apa, serta kontrol mana yang digunakan (Talk, Copy, pencahayaan, filter, slider wajah berdasarkan nama bentuk). Teks yang diketik di kotak pencarian tidak pernah dikirim. Pustaka loader dan berkas `.glb` tidak berisi pelacakan apa pun.
+Halaman demo menghitung kunjungan dengan [GoatCounter](https://www.goatcounter.com/): tanpa cookie dan tanpa data pribadi. Halaman ini mencatat halaman dan avatar mana yang dilihat, pada level apa, serta kontrol mana yang digunakan (Talk, Copy, pencahayaan, filter, slider wajah berdasarkan nama bentuk). Teks yang diketik di kotak pencarian tidak pernah dikirim. Sakelar Don't count me di footer menyetel flag `skipgc` milik GoatCounter di browser ini, sehingga browser ini tidak mengirim permintaan penghitungan apa pun. Pustaka loader dan berkas `.glb` tidak berisi pelacakan apa pun.
 
 ## Kredit dan lisensi
 

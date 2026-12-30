@@ -51,6 +51,30 @@ describe('AvatarAnimator.bind', () => {
     expect(bound.tracks.map((t) => t.name)).toContain('Bip01_Pelvis.position');
   });
 
+  it('keeps position tracks for an explicitly selected root bone', async () => {
+    const animator = new AvatarAnimator(await loadFixture(), { rootBone: 'Bip01 Pelvis' });
+    const bound = animator.bind(walkClip());
+    expect(bound.tracks.map((track) => track.name)).toContain('Bip01_Pelvis.position');
+  });
+
+  it('preserves clip metadata when binding tracks', async () => {
+    const animator = new AvatarAnimator(await loadFixture());
+    const clip = walkClip();
+    clip.userData = { category: 'walk', loop: false, rootMotion: 'xy', speed: 1.2, source: 'walk' };
+    const bound = animator.bind(clip);
+    expect(bound.userData).toEqual(clip.userData);
+    expect(bound.userData).not.toBe(clip.userData);
+  });
+
+  it('advances a newly played action at the requested timeScale', async () => {
+    const animator = new AvatarAnimator(await loadFixture(), { fade: 0 });
+    const action = animator.play(walkClip(), { timeScale: 2 });
+    expect(action.timeScale).toBe(2);
+    animator.update(0.25);
+    expect(action.time).toBeCloseTo(0.5);
+    animator.dispose();
+  });
+
   it('in place holds horizontal travel and keeps the vertical bob', async () => {
     const clip = walkClip();
     const animator = new AvatarAnimator(await loadFixture());
@@ -498,6 +522,51 @@ describe('AvatarAnimator in place, review fixes', () => {
     const later = [...(animator.bind(walk(), true).tracks[0]?.values ?? [])];
     expect(later.map((v) => v.toFixed(6))).toEqual(fresh.map((v) => v.toFixed(6)));
     expect(fresh.map((v) => Math.round(v * 1e6) / 1e6 + 0)).toEqual([0, 0, 1, 0, 0, 1.2]);
+  });
+});
+
+describe('AvatarAnimator in place, a position track without a node name', () => {
+  const travel = (name: string) =>
+    new AnimationClip('walk', 1, [new VectorKeyframeTrack(name, [0, 1], [1, 0, 0, 3, 0.2, 2])]);
+  const rounded = (clip: AnimationClip) => [...(clip.tracks[0]?.values ?? [])].map((v) => Math.round(v * 1e6) / 1e6);
+
+  it('holds it when the animator is made on the top bone, as it holds the track that names the bone', () => {
+    const top = new Bone();
+    top.name = 'Bip01';
+    const pelvis = new Bone();
+    pelvis.name = 'Bip01 Pelvis';
+    top.add(pelvis);
+    new Group().add(top);
+    const animator = new AvatarAnimator(top, { fade: 0, bounds: false });
+
+    const bare = travel('.position');
+    const held = animator.bind(bare, true);
+    expect(held.tracks[0]?.name).toBe('.position');
+    expect(rounded(held)).toEqual([1, 0, 0, 1, 0.2, 0]);
+    expect(rounded(held)).toEqual(rounded(animator.bind(travel('Bip01.position'), true)));
+    // the source and the normal binding keep the travel
+    expect(rounded(bare)).toEqual([1, 0, 0, 3, 0.2, 2]);
+    expect(animator.bind(bare).tracks[0]?.values).toBe(bare.tracks[0]?.values);
+
+    animator.play(bare, { inPlace: true });
+    animator.update(0.5);
+    expect(top.position.toArray().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([1, 0.1, 0]);
+    animator.dispose();
+  });
+
+  it('holds only the plain vector track', () => {
+    const top = new Bone();
+    top.name = 'Bip01';
+    const animator = new AvatarAnimator(top, { bounds: false });
+    const x = new AnimationClip('walk', 1, [new NumberKeyframeTrack('.position[x]', [0, 0.5, 1], [1, 2, 3])]);
+    expect(animator.bind(x, true).tracks[0]?.values).toBe(x.tracks[0]?.values);
+  });
+
+  it('keeps it as it is on an avatar, where it moves the scene and not a root node', async () => {
+    const avatar = await loadFixture();
+    const animator = new AvatarAnimator(avatar, { inPlace: true });
+    const bare = travel('.position');
+    expect(animator.bind(bare).tracks[0]?.values).toBe(bare.tracks[0]?.values);
   });
 });
 
@@ -1033,5 +1102,70 @@ describe('AvatarAnimator bound clips and their memory', () => {
     expect(animator.releaseIdle()).toBe(1);
     expect(animator.mixer.stats.actions.total).toBe(1);
     expect(animator.mixer.stats.bindings.total).toBe(1);
+  });
+});
+
+describe('AvatarAnimator.update with a non-finite delta', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('ignores NaN and Infinity, warns once, and keeps the clip playing from the next frame', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const animator = new AvatarAnimator(await loadFixture());
+    const walk = animator.play(walkClip(), { fade: 0.3 });
+    // A frame loop without a first time stamp: the first delta is NaN.
+    let last: number | undefined;
+    const frame = (time: number) => {
+      const delta = (time - (last ?? NaN)) / 1000;
+      last = time;
+      animator.update(delta);
+    };
+    frame(1000);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain('non-finite delta (NaN)');
+    expect(walk.time).toBe(0);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(animator.mixer.time).toBe(0);
+    frame(1100);
+    expect(walk.time).toBeCloseTo(0.1);
+    expect(walk.getEffectiveWeight()).toBeGreaterThan(0);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(animator.mixer.time).toBeCloseTo(0.1);
+    // Further bad values are ignored and do not warn again.
+    animator.update(Infinity);
+    animator.update(NaN);
+    animator.update(-Infinity);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(walk.time).toBeCloseTo(0.1);
+    expect(Number.isFinite(walk.getEffectiveWeight())).toBe(true);
+    expect(Number.isFinite(animator.mixer.time)).toBe(true);
+  });
+
+  it('still plays in reverse with a negative delta and holds the pose while paused', async () => {
+    const animator = new AvatarAnimator(await loadFixture(), { fade: 0 });
+    const walk = animator.play(walkClip());
+    animator.update(0.5);
+    animator.update(-0.2);
+    expect(walk.time).toBeCloseTo(0.3);
+    animator.pause();
+    animator.update(0.5);
+    expect(walk.time).toBeCloseTo(0.3);
+    animator.resume();
+    animator.update(0.1);
+    expect(walk.time).toBeCloseTo(0.4);
+  });
+
+  it('warns once per animator, not once per frame', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = new AvatarAnimator(await loadFixture());
+    const b = new AvatarAnimator(await loadFixture());
+    a.play(walkClip());
+    a.update(NaN);
+    a.update(NaN);
+    expect(warn).toHaveBeenCalledTimes(1);
+    b.play(walkClip());
+    b.update(NaN);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

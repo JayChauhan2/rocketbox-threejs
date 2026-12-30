@@ -157,14 +157,16 @@ export const paramOff = (value) => typeof value === 'string' && /^(0|false|off|n
 
 /**
  * The viewer's options from one URL's query: `anim` (a clip name or null),
- * `inPlace` (true, false, or null when the URL does not say) and `animTime`
- * (seconds to freeze at, or null).
+ * `loop` and `inPlace` (true, false, or null when the URL does not say) and
+ * `animTime` (seconds to freeze at, or null).
  */
 export function animParams(params) {
+  const loop = params.get('loop');
   const inplace = params.get('inplace');
   const time = params.has('animTime') ? Number(params.get('animTime')) : NaN;
   return {
     anim: params.get('anim'),
+    loop: loop === null ? null : !paramOff(loop),
     inPlace: inplace === null ? null : !paramOff(inplace),
     animTime: Number.isFinite(time) ? time : null,
   };
@@ -355,6 +357,25 @@ export const COPY_FALLBACK_RESET_MS = 4000;
 export function copyFallbackHint(nav = globalThis.navigator) {
   const platform = nav?.userAgentData?.platform || nav?.platform || '';
   return /mac|iphone|ipad|\bios\b/i.test(platform) ? 'Press Cmd+C' : 'Press Ctrl+C';
+}
+
+/** How long a live region stays empty before it takes its new text. */
+export const ANNOUNCE_DELAY_MS = 50;
+const announcing = new WeakMap(); // live region -> its pending timer
+
+/**
+ * Says `text` through `region`, a live region (role="status"): for a change
+ * that moves no focus, such as "Copied" on a button. The region is emptied
+ * and filled a moment later, so the same words twice in a row are read twice;
+ * a call made while another waits replaces it.
+ */
+export function announce(region, text, { setTimeout: setTimer = setTimeout, clearTimeout: clearTimer = clearTimeout } = {}) {
+  if (announcing.has(region)) clearTimer(announcing.get(region));
+  region.textContent = '';
+  announcing.set(region, setTimer(() => {
+    announcing.delete(region);
+    region.textContent = text;
+  }, ANNOUNCE_DELAY_MS));
 }
 
 /** How long stepping waits for another step before the download starts. */

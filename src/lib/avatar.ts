@@ -92,7 +92,7 @@ export interface LoadAvatarOptions extends AvatarOptions {
   loader?: GLTFLoader;
   /**
    * Passed to `GLTFLoader.loadAsync`; with a `signal`, called as the bytes
-   * arrive. On a compressed response `event.total` is the compressed
+   * arrive until the signal aborts. On a compressed response `event.total` is the compressed
    * Content-Length while `event.loaded` counts decoded bytes, so
    * `loaded / total` can reach 1 early; divide by the decoded size when you
    * know it.
@@ -117,15 +117,22 @@ export interface MorphBinding {
 const LEVELS: readonly AvatarLodLevel[] = ['high', 'mid', 'low', 'full'];
 
 /**
- * The URL of an avatar file. Throws on an id that is empty or only
- * whitespace, on a file name ending in `.glb` (with the id and level to pass
- * instead), and on a level the pipeline does not write.
+ * The URL of an avatar file, from the id without the whitespace around it.
+ * Throws on an id that is empty or only whitespace, on one with `/` or `\`
+ * in it (the folder belongs in `baseUrl`), on a file name ending in `.glb`
+ * (with the id and level to pass instead), and on a level the pipeline does
+ * not write.
  */
 export function avatarUrl(ref: AvatarRef): string {
   // trimmed, so a file name pasted with a trailing space is caught too
   const trimmed = ref.id ? ref.id.trim() : '';
   if (!trimmed) {
     throw new Error('rocketbox-threejs: provide a non-empty avatar id, such as "Female_Adult_01"');
+  }
+  if (/[/\\]/.test(trimmed)) {
+    throw new Error(
+      `rocketbox-threejs: ${JSON.stringify(ref.id)} is a path, not an avatar id; the folder belongs in baseUrl`,
+    );
   }
   if (/\.glb$/i.test(trimmed)) {
     // '.glb' alone has no id in it to suggest
@@ -140,7 +147,7 @@ export function avatarUrl(ref: AvatarRef): string {
   if (!LEVELS.includes(lod)) {
     throw new Error(`rocketbox-threejs: unknown level ${JSON.stringify(lod)}; expected ${LEVELS.join(', ')}`);
   }
-  const file = `${encodeURIComponent(ref.id)}.${lod}.glb`;
+  const file = `${encodeURIComponent(trimmed)}.${lod}.glb`;
   return joinAssetUrl(ref.baseUrl ?? '', file);
 }
 
@@ -373,7 +380,13 @@ export async function loadGltf(
   try {
     if (!signal) return await loader.loadAsync(url, onProgress);
     const stock = loader.load === GLTFLoader.prototype.load && loader.loadAsync === GLTFLoader.prototype.loadAsync;
-    const loading = stock ? fetchGltf(url, loader, signal, onProgress) : loader.loadAsync(url, onProgress);
+    // A custom loader can keep downloading after its caller has moved on.
+    const progress = onProgress
+      ? (event: ProgressEvent) => {
+          if (!signal.aborted) onProgress(event);
+        }
+      : undefined;
+    const loading = stock ? fetchGltf(url, loader, signal, progress) : loader.loadAsync(url, progress);
     return await untilAborted(loading, signal, freeLate);
   } catch (cause) {
     if (signal?.aborted) throw signal.reason;
@@ -481,13 +494,21 @@ const sceneHandles = new WeakMap<Object3D, number>();
  * here on. A second handle on the same scene shares them: they are freed when
  * the last handle (or clone) is disposed. That consumes the glTF (its images
  * are closed), so wrapping it again throws, unless the last handle was
- * disposed with `{ keepImages: true }`.
+ * disposed with `{ keepImages: true }`. Throws a `TypeError` for anything
+ * without a scene, such as the scene itself.
  */
 export function avatarFromGltf(
   gltf: { scene: Object3D; animations?: readonly AnimationClip[] } | GLTF,
   options: AvatarOptions = {},
 ): Avatar {
-  const { scene } = gltf;
+  const scene = (gltf as { scene?: Object3D } | null | undefined)?.scene;
+  if (scene?.isObject3D !== true) {
+    throw new TypeError(
+      (gltf as Partial<Object3D> | null | undefined)?.isObject3D === true
+        ? 'rocketbox-threejs: avatarFromGltf got a scene (an Object3D); pass the glTF that GLTFLoader returned, or { scene }'
+        : `rocketbox-threejs: avatarFromGltf expected a glTF with a scene (an Object3D), got ${describe(gltf)}`,
+    );
+  }
   let resources = owners.get(scene);
   if (!resources || resources.disposed) {
     resources = SharedResources.collect(scene);
@@ -574,9 +595,11 @@ export class Avatar {
    * `getBone('Bip01')` is undefined too: in the converted files `Bip01` is the
    * root node, a plain `Object3D`, not a bone. Get it with
    * `avatar.scene.getObjectByName('Bip01')`.
+   *
+   * A name that is not a string finds nothing, as in `getMorph`.
    */
   getBone(name: string): Bone | undefined {
-    return this.bones.get(boneKey(name));
+    return typeof name === 'string' ? this.bones.get(boneKey(name)) : undefined;
   }
 
   /**

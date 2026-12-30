@@ -12,9 +12,15 @@
 #   --repo <owner/name>  default: ch-bas/rocketbox-threejs
 #   --files-only         a release of the avatar files without a new npm package:
 #                        src/package.json may carry another version
+#   --allow-partial      release a build that lacks avatars: failed builds in
+#                        out/report.json, or avatars that differ from the
+#                        catalogue (pipeline/avatars.json), only warn
+#
+# The steps of a whole release, in order (the release pull request, this
+# script, npm, the examples, the site), are in CONTRIBUTING.md, "Releasing".
 #
 # The avatars can't be built in CI (Blender, 11 GB of sources), so this runs
-# locally after:
+# locally, on main after the release pull request is merged, after:
 #
 #   npm run build                    # out/<Name>.<level>.glb, out/report.json
 #   node pipeline/build-anims.mjs    # out/animations/: the two clip sets
@@ -26,11 +32,14 @@
 # release version, unless --files-only), and checks out/release/index.json
 # against the files (every archive's size and sha256, the animations archive
 # included, the version against package.json, the avatars against
-# out/report.json; a release without levels or avatars is refused), then runs
+# out/report.json and against the catalogue, pipeline/avatars.json; a release
+# without levels or avatars is refused, and so is one with failed builds or
+# with other avatars than the catalogue, unless --allow-partial), then runs
 # `gh release create v<version>` with every zip, index.json and report.json,
-# on the commit at HEAD, which must be on origin.
+# on the commit at HEAD, which must be on origin/main: the release pull
+# request is merged first, and the release is cut from main.
 # The Pages workflow deploys from the latest published release; run it by hand
-# after publishing (gh workflow run pages.yml).
+# after publishing (gh workflow run pages.yml --ref main).
 
 set -euo pipefail
 
@@ -43,8 +52,11 @@ DRY_RUN=false
 DRAFT=true
 NOTES_FILE=
 FILES_ONLY=false
+ALLOW_PARTIAL=false
+CATALOGUE=pipeline/avatars.json
 
-usage() { sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+# The comment at the top of this file, to its last line.
+usage() { awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
 while (($#)); do
   case "$1" in
@@ -52,6 +64,7 @@ while (($#)); do
     --publish) DRAFT=false ;;
     --draft) DRAFT=true ;;
     --files-only) FILES_ONLY=true ;;
+    --allow-partial) ALLOW_PARTIAL=true ;;
     --notes-file)
       NOTES_FILE=${2:?--notes-file needs a file}
       shift
@@ -82,6 +95,10 @@ fail() {
 }
 ok() { echo "  ok    $*"; }
 warn() { echo "  warn  $*" >&2; }
+# A release that lacks avatars: refused, unless --allow-partial asked for it.
+partial() {
+  if $ALLOW_PARTIAL; then warn "$*"; else fail "$* (rebuild them, or pass --allow-partial)"; fi
+}
 
 for tool in jq git node; do
   command -v "$tool" > /dev/null || {
@@ -180,7 +197,25 @@ elif [[ "$avatars" == "$report_avatars" ]]; then
 else
   fail "index.json has $avatars avatars, report.json $report_avatars"
 fi
-if [[ "$failed" == 0 ]]; then ok "no failed builds in report.json"; else warn "report.json lists $failed failed avatars"; fi
+if [[ "$failed" == 0 ]]; then ok "no failed builds in report.json"; else partial "report.json lists $failed failed avatars: $(jq -r '.failed | map(.name) | join(", ")' "$REPORT")"; fi
+# The release against the catalogue: index.json and report.json agree with
+# each other after `package.mjs --allow-partial` too, whatever was built.
+if [[ ! -f "$CATALOGUE" ]]; then
+  fail "no $CATALOGUE: the avatars cannot be compared with the catalogue"
+else
+  listed=$(jq '.avatars | length' "$CATALOGUE")
+  differs=$(jq -rn --slurpfile i "$INDEX" --slurpfile c "$CATALOGUE" '
+    [$i[0].avatars[].id] as $have | [$c[0].avatars[].id] as $want
+    | [(($want - $have) | select(length > 0) | "not in the release: " + join(", ")),
+       (($have - $want) | select(length > 0) | "not in the catalogue: " + join(", "))]
+    | join("; ")')
+  if [[ -z "$differs" && "$avatars" == "$listed" ]]; then
+    ok "$avatars avatars, the same as $CATALOGUE"
+  else
+    partial "index.json has $avatars avatars, $CATALOGUE $listed${differs:+; $differs}"
+  fi
+fi
+$ALLOW_PARTIAL && warn "--allow-partial: this release may lack avatars, and becomes the latest release the demo site deploys"
 for part in $levels; do
   entries=$(jq -r --arg p "$part" '.archives[$p].entries' "$INDEX")
   [[ "$entries" == "$avatars" ]] || fail "rocketbox-threejs-$part.zip holds $entries avatars, not $avatars"
@@ -225,11 +260,19 @@ echo "Git"
 sha=$(git rev-parse HEAD)
 branch=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$branch" == main ]]; then ok "on main"; else warn "on $branch, not main"; fi
-if [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then ok "no uncommitted changes"; else warn "uncommitted changes (the release points at HEAD, $sha)"; fi
-if git fetch --quiet origin 2> /dev/null && [[ -n "$(git branch -r --contains "$sha" 2> /dev/null)" ]]; then
-  ok "HEAD $(git rev-parse --short HEAD) is on origin"
+# The release points at HEAD: what is not committed is not in it, and the
+# files in out/release may have been packaged from it.
+dirty=$(git status --porcelain --untracked-files=no | sed 's/^...//' | paste -sd ' ' -)
+if [[ -z "$dirty" ]]; then ok "no uncommitted changes"; else fail "uncommitted changes: $dirty (commit or discard them: the release points at HEAD, $sha)"; fi
+# The tag goes on HEAD, so HEAD must be a commit of origin/main: a release
+# branch that is pushed but not merged would be tagged beside main, and a
+# squash or rebase merge would then leave the tag off main for good.
+if ! git fetch --quiet origin 2> /dev/null; then
+  fail "could not fetch origin: HEAD $sha is not known to be on origin/main"
+elif git merge-base --is-ancestor "$sha" origin/main 2> /dev/null; then
+  ok "HEAD $(git rev-parse --short HEAD) is on origin/main"
 else
-  fail "HEAD $sha is not on origin: push it first"
+  fail "HEAD $sha is not on origin/main: merge the release pull request, then release from main"
 fi
 # An answer from origin is needed: a failed request is not "the tag is free".
 if ! remote_tag=$(git ls-remote --tags origin "refs/tags/$tag" 2> /dev/null); then

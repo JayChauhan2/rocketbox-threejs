@@ -156,7 +156,7 @@ O `index.json` lista cada clipe com sua categoria, flag de loop, root motion, du
 
 ## Primeiros passos
 
-Exemplos executáveis para você copiar estão em [`examples/`](examples/): um único arquivo HTML sem etapa de build, o loader com Vite (uma multidão com dois níveis de detalhe), React Three Fiber, face tracking com MediaPipe e uma tabela de avatares feita com FrontFamily ao lado de um visualizador three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Você também pode [testá-los ao vivo no site de demonstração](https://ch-bas.github.io/rocketbox-threejs/#examples).
+Exemplos executáveis para você copiar estão em [`examples/`](examples/): um único arquivo HTML sem etapa de build, o loader a partir de uma CDN por meio de um import map (também sem etapa de build), o loader com Vite (uma multidão com dois níveis de detalhe), React Three Fiber, face tracking com MediaPipe e uma tabela de avatares feita com FrontFamily ao lado de um visualizador three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Você também pode [testá-los ao vivo no site de demonstração](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Instale o loader pelo npm; o three.js é uma peer dependency. O pacote é somente ESM (não há build CommonJS): carregue-o com `import`, ou com `require()` no Node 22.12+ e 20.19+; em versões mais antigas use `await import('rocketbox-threejs')`:
 
@@ -450,7 +450,7 @@ pipeline/   download (download.mjs), conversão no Blender (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        o loader rocketbox-threejs: lib/ (código-fonte), test/ (Vitest)
 demo/       uma página Vite para navegar pelos avatares convertidos
-examples/   exemplos executáveis: HTML puro, Vite, React Three Fiber, face tracking, tabela de avatares
+examples/   exemplos executáveis: HTML puro, loader a partir de uma CDN, Vite, React Three Fiber, face tracking, tabela de avatares
 docs/       relatórios das fases, o catálogo do upstream, a referência da API
 cache/      fontes baixadas (não versionadas)
 out/        saída do build: arquivos .glb, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ Relatos de bugs, problemas em avatares e pull requests são bem-vindos: veja o [
 
 ## Privacidade
 
-A página de demo conta visitas com o [GoatCounter](https://www.goatcounter.com/): sem cookies e sem dados pessoais. Ela registra quais páginas e avatares são vistos, em qual nível, e quais controles são usados (Talk, Copy, iluminação, filtros, sliders faciais pelo nome da forma). O texto digitado na caixa de busca nunca é enviado. A biblioteca do loader e os arquivos `.glb` não contêm nenhum rastreamento.
+A página de demo conta visitas com o [GoatCounter](https://www.goatcounter.com/): sem cookies e sem dados pessoais. Ela registra quais páginas e avatares são vistos, em qual nível, e quais controles são usados (Talk, Copy, iluminação, filtros, sliders faciais pelo nome da forma). O texto digitado na caixa de busca nunca é enviado. O interruptor Don't count me no rodapé ativa a flag `skipgc` do GoatCounter neste navegador, que assim não envia nenhuma requisição de contagem. A biblioteca do loader e os arquivos `.glb` não contêm nenhum rastreamento.
 
 ## Créditos e licença
 

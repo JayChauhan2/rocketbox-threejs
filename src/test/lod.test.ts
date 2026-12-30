@@ -38,6 +38,32 @@ describe('avatarLod', () => {
     expect(at(8.5)).toBe('mid');
   });
 
+  it('uses both world positions under separately translated parents', () => {
+    const cameraParent = new Group();
+    cameraParent.position.x = 100;
+    const camera = new PerspectiveCamera();
+    camera.position.x = 1;
+    cameraParent.add(camera);
+
+    const avatarParent = new Group();
+    avatarParent.position.x = 110;
+    const anchor = new Group();
+    anchor.position.x = 1;
+    const mid = new Group();
+    const low = new Group();
+    anchor.add(mid, low);
+    avatarParent.add(anchor);
+
+    expect(avatarLod(camera, anchor, { mid, low }, 20)).toBe('mid');
+    expect(mid.visible).toBe(true);
+    expect(low.visible).toBe(false);
+
+    avatarParent.position.x = 150;
+    expect(avatarLod(camera, anchor, { mid, low }, 20)).toBe('low');
+    expect(mid.visible).toBe(false);
+    expect(low.visible).toBe(true);
+  });
+
   it('takes a plain number and plain objects', () => {
     const mid = new Group();
     const low = new Group();

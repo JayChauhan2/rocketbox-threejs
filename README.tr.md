@@ -156,7 +156,7 @@ Bu kliplerin kaynak FBX dosyaları 133.8 MB tutar; yani glTF dosyaları 48 kat d
 
 ## Hızlı başlangıç
 
-Kopyalayıp kullanabileceğiniz çalışır örnekler [`examples/`](examples/) klasöründe: derleme adımı gerektirmeyen tek bir HTML dosyası, Vite ile yükleyici (iki ayrıntı seviyeli bir kalabalık), React Three Fiber, MediaPipe ile yüz takibi ve bir three.js görüntüleyicinin yanında FrontFamily ile yapılmış bir avatar tablosu ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Ayrıca [demo sitesinde canlı olarak deneyebilirsiniz](https://ch-bas.github.io/rocketbox-threejs/#examples).
+Kopyalayıp kullanabileceğiniz çalışır örnekler [`examples/`](examples/) klasöründe: derleme adımı gerektirmeyen tek bir HTML dosyası, bir import map aracılığıyla CDN'den yükleyici (yine derleme adımı olmadan), Vite ile yükleyici (iki ayrıntı seviyeli bir kalabalık), React Three Fiber, MediaPipe ile yüz takibi ve bir three.js görüntüleyicinin yanında FrontFamily ile yapılmış bir avatar tablosu ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Ayrıca [demo sitesinde canlı olarak deneyebilirsiniz](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Yükleyiciyi npm'den kurun; three.js bir peer bağımlılığıdır. Paket yalnızca ESM'dir (CommonJS derlemesi yoktur): `import` ile ya da Node 22.12+ ve 20.19+ üzerinde `require()` ile yükleyin; daha eski sürümlerde `await import('rocketbox-threejs')` kullanın:
 
@@ -450,7 +450,7 @@ pipeline/   indirme (download.mjs), Blender dönüşümü (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        rocketbox-threejs yükleyicisi: lib/ (kaynak), test/ (Vitest)
 demo/       dönüştürülmüş avatarlarda gezinmek için bir Vite sayfası
-examples/   çalışır örnekler: düz HTML, Vite, React Three Fiber, yüz takibi, avatar tablosu
+examples/   çalışır örnekler: düz HTML, CDN'den yükleyici, Vite, React Three Fiber, yüz takibi, avatar tablosu
 docs/       aşama raporları, upstream kataloğu, API referansı
 cache/      indirilen kaynaklar (commit'lenmez)
 out/        derleme çıktısı: .glb dosyaları, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ Hata bildirimleri, avatar sorunları ve pull request'ler memnuniyetle karşılan
 
 ## Gizlilik
 
-Demo sayfası ziyaretleri [GoatCounter](https://www.goatcounter.com/) ile sayar: çerez yok, kişisel veri yok. Hangi sayfaların ve avatarların hangi seviyede görüntülendiğini ve hangi kontrollerin kullanıldığını (Talk, Copy, aydınlatma, filtreler, şekil adına göre yüz kaydırıcıları) kaydeder. Arama kutusuna yazılan metin asla gönderilmez. Yükleyici kütüphanesi ve `.glb` dosyaları hiçbir izleme içermez.
+Demo sayfası ziyaretleri [GoatCounter](https://www.goatcounter.com/) ile sayar: çerez yok, kişisel veri yok. Hangi sayfaların ve avatarların hangi seviyede görüntülendiğini ve hangi kontrollerin kullanıldığını (Talk, Copy, aydınlatma, filtreler, şekil adına göre yüz kaydırıcıları) kaydeder. Arama kutusuna yazılan metin asla gönderilmez. Altbilgideki Don't count me anahtarı, bu tarayıcıda GoatCounter'ın `skipgc` bayrağını ayarlar; böylece tarayıcı hiçbir sayım isteği göndermez. Yükleyici kütüphanesi ve `.glb` dosyaları hiçbir izleme içermez.
 
 ## Emeği geçenler ve lisans
 

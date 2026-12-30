@@ -151,7 +151,7 @@ test('a file without a budget is new and a budget without a file is gone: listed
 
 test('the command runs when started through a symlinked path', () => {
   const linked = path.join(dir, 'scripts');
-  symlinkSync(path.dirname(fileURLToPath(import.meta.url)), linked, 'dir');
+  symlinkSync(path.dirname(fileURLToPath(import.meta.url)), linked, process.platform === 'win32' ? 'junction' : 'dir');
   const res = spawnSync(process.execPath, [path.join(linked, 'size-budget.mjs'), '--no-such-option'], { encoding: 'utf8' });
   assert.equal(res.status, 2, 'a silent exit 0 would mean nothing was measured');
   assert.match(res.stderr, /unknown option: --no-such-option/);

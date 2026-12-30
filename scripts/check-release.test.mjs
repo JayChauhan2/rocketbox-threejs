@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { changelogLinks, changelogVersions, checkRelease, dependencyShape, failed, parseArgs, publishedVersions, readRepo, report } from './check-release.mjs';
+import { changelogLinks, changelogVersions, checkRelease, dependencyShape, failed, importMapPins, parseArgs, publishedVersions, readRepo, report } from './check-release.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-release.mjs', import.meta.url));
 const tmp = mkdtempSync(path.join(tmpdir(), 'check-release-test-'));
@@ -224,6 +224,65 @@ test('examples: offline, a pin is skipped, not passed', () => {
   assert.ok(lines.some((line) => line.ok === 'skip' && /examples\/a pins 9\.9\.9: not looked up/.test(line.text)));
 });
 
+/** A page that loads the package from `url` through an import map. */
+const cdnPage = (url) => `<!doctype html>
+<script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+      "rocketbox-threejs": "${url}"
+    }
+  }
+</script>
+<script type="module">import { loadAvatar } from 'rocketbox-threejs';</script>
+`;
+const cdn = (version) => cdnPage(`https://cdn.jsdelivr.net/npm/rocketbox-threejs${version}/dist/index.js`);
+const withPage = (html) => (f) => (f['examples/cdn/index.html'] = html);
+
+test('importMapPins reads the package version of every import map, and only of this package', () => {
+  assert.deepEqual(importMapPins(cdn('@1.2.2')), [{ key: 'rocketbox-threejs', url: 'https://cdn.jsdelivr.net/npm/rocketbox-threejs@1.2.2/dist/index.js', version: '1.2.2' }]);
+  assert.equal(importMapPins(cdn(''))[0].version, null);
+  assert.equal(importMapPins(cdn('@1'))[0].version, '1');
+  assert.equal(importMapPins(cdnPage('https://esm.sh/rocketbox-threejs@1.2.2'))[0].version, '1.2.2');
+  // three alone, another package with a longer name, or no import map at all: nothing to check.
+  assert.deepEqual(importMapPins('<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }</script>'), []);
+  assert.deepEqual(importMapPins(cdnPage('https://cdn.jsdelivr.net/npm/rocketbox-threejs-extras@2.0.0/index.js')), []);
+  assert.deepEqual(importMapPins('<!doctype html>\n'), []);
+  // A version in the page's prose or script is not the import map's.
+  assert.deepEqual(importMapPins('<p>rocketbox-threejs@9.9.9</p>'), []);
+  assert.match(importMapPins('<script type="importmap">{ "imports": { </script>')[0].error, /JSON/);
+});
+
+test('examples: an import map on the same published version as the package.json pins passes', () => {
+  const lines = check({ examples: { a: '1.2.2' }, edit: withPage(cdn('@1.2.2')) });
+  assert.deepEqual(failed(lines), []);
+  assert.ok(lines.some((line) => line.ok === true && line.text === 'examples/cdn/index.html loads rocketbox-threejs@1.2.2 from a CDN, which is published'));
+  // A page without the package in an import map is left alone.
+  assert.ok(!lines.some((line) => /examples\/plain-html/.test(line.text)));
+});
+
+test('examples: an import map left behind by a release is reported', () => {
+  // The 0.3.0 case: the package.json pins moved, the URL in the page did not.
+  assert.deepEqual(failures({ examples: { a: '1.2.2' }, edit: withPage(cdn('@1.2.0')) }), [
+    "examples/cdn/index.html loads rocketbox-threejs@1.2.0 from a CDN, the examples' package.json pin 1.2.2: move the import map too",
+  ]);
+  // With every other example on the repository's own copy there is no pin to compare with.
+  assert.deepEqual(failures({ examples: { a: 'file:../../src' }, edit: withPage(cdn('@1.2.0')) }), []);
+});
+
+test('examples: an import map must name an exact version that is on npm', () => {
+  const only = (html) => failures({ examples: {}, edit: withPage(html) });
+  assert.deepEqual(only(cdn('@1.2.3')), ['examples/cdn/index.html loads rocketbox-threejs@1.2.3 from a CDN, which is not on npm (published: 1.2.0, 1.2.2)']);
+  for (const loose of ['', '@1', '@^1.2.2', '@latest']) {
+    assert.deepEqual(only(cdn(loose)), [`examples/cdn/index.html loads rocketbox-threejs from https://cdn.jsdelivr.net/npm/rocketbox-threejs${loose}/dist/index.js: name an exact published version (rocketbox-threejs@<version>)`]);
+  }
+  assert.match(only('<script type="importmap">{ "imports": { </script>')[0], /^examples\/cdn\/index\.html: an import map is not JSON/);
+  const offline = check({ examples: {}, edit: withPage(cdn('@9.9.9')) }, { tag: null, published: null });
+  assert.deepEqual(failed(offline), []);
+  assert.ok(offline.some((line) => line.ok === 'skip' && /examples\/cdn\/index\.html loads rocketbox-threejs@9\.9\.9 from a CDN: not looked up/.test(line.text)));
+  assert.ok(!offline.some((line) => /no example depends/.test(line.text)));
+});
+
 test('parseArgs reads the options and refuses a tag that is not v<version>', () => {
   assert.deepEqual(parseArgs([]), { tag: null, root: null, registry: 'https://registry.npmjs.org', offline: false, filesOnly: false, lines: false });
   assert.equal(parseArgs(['--files-only']).filesOnly, true);
@@ -305,6 +364,14 @@ test('command: exit 1 on an unpublished pin and when the registry cannot be aske
   assert.match(down.out, /could not ask the registry for the published versions: .*HTTP 500/);
 });
 
+test('command: an import map alone makes the command ask the registry', async () => {
+  const stale = await cli(['--root', fixture({ examples: {}, edit: withPage(cdn('@1.2.3')) }), '--registry', registry]);
+  assert.equal(stale.code, 1, stale.out);
+  assert.match(stale.out, /examples\/cdn\/index\.html loads rocketbox-threejs@1\.2\.3 from a CDN, which is not on npm/);
+  const fine = await cli(['--root', fixture({ examples: {}, edit: withPage(cdn('@1.2.2')) }), '--registry', registry]);
+  assert.equal(fine.code, 0, fine.out);
+});
+
 test('command: --offline skips the registry; linked examples never ask it', async () => {
   const offline = await cli(['--root', fixture(), '--offline', '--registry', 'http://127.0.0.1:9']);
   assert.equal(offline.code, 0, offline.out);
@@ -343,7 +410,7 @@ test('command: --files-only passes a lagging src/package.json and says so', asyn
 
 test('command: it runs when started through a symlinked path', async () => {
   const link = path.join(tmp, 'linked-scripts');
-  symlinkSync(path.dirname(SCRIPT), link, 'dir');
+  symlinkSync(path.dirname(SCRIPT), link, process.platform === 'win32' ? 'junction' : 'dir');
   const res = await new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(link, 'check-release.mjs'), '--root', fixture(), '--tag', 'v1.2.3', '--registry', registry]);
     let out = '';

@@ -25,7 +25,11 @@
 //   - the tag, when given, is v<version>;
 //   - every example that depends on rocketbox-threejs either links the
 //     repository's src/ (file:) or pins an exact version that is published on
-//     npm, the same one as in its lockfile.
+//     npm, the same one as in its lockfile;
+//   - every example page that loads rocketbox-threejs from a CDN through an
+//     import map (examples/<name>/index.html) names an exact published
+//     version there, the same one the package.json pins carry: a URL in a
+//     page is not in any lockfile, so nothing else would move it.
 //
 // scripts/publish-release.sh runs it among its checks, so a mismatch stops a
 // release before anything is created; the Release check workflow runs it
@@ -56,6 +60,32 @@ export function dependencyShape(spec) {
   return SEMVER.test(spec) ? 'pinned' : 'range';
 }
 
+/**
+ * The rocketbox-threejs versions the import maps of a page name: one entry per
+ * import that loads the package from a CDN, `{ key, url, version }`, with
+ * `version` null when the URL carries none (`…/npm/rocketbox-threejs/dist/…`).
+ * An import map that is not JSON comes back as `{ error }`.
+ */
+export function importMapPins(html) {
+  const pins = [];
+  for (const map of html.matchAll(/<script\b[^>]*\btype\s*=\s*(["']?)importmap\1[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
+    let imports;
+    try {
+      imports = JSON.parse(map[2]).imports;
+    } catch (error) {
+      pins.push({ error: error.message });
+      continue;
+    }
+    for (const [key, url] of Object.entries(imports ?? {})) {
+      if (typeof url !== 'string') continue;
+      // The package as a path segment: /npm/rocketbox-threejs@0.3.0/…, /rocketbox-threejs/….
+      const named = new RegExp(`/${PACKAGE}(?:@([^/?#]*))?(?=[/?#]|$)`).exec(url);
+      if (named) pins.push({ key, url, version: named[1] ?? null });
+    }
+  }
+  return pins;
+}
+
 /** Everything the checks read, from a checkout at `root`. Missing files come back as `null`. */
 export function readRepo(root) {
   const text = (file) => (existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), 'utf8') : null);
@@ -65,11 +95,15 @@ export function readRepo(root) {
   };
   const examplesDir = path.join(root, 'examples');
   const examples = [];
+  const pages = [];
   if (existsSync(examplesDir)) {
     for (const entry of readdirSync(examplesDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!entry.isDirectory()) continue;
       const pkg = json(`examples/${entry.name}/package.json`);
       if (pkg) examples.push({ name: entry.name, pkg, lock: json(`examples/${entry.name}/package-lock.json`) });
+      const page = text(`examples/${entry.name}/index.html`);
+      const cdn = page === null ? [] : importMapPins(page);
+      if (cdn.length) pages.push({ name: entry.name, pins: cdn });
     }
   }
   return {
@@ -78,6 +112,7 @@ export function readRepo(root) {
     lock: json('package-lock.json'),
     changelog: text('CHANGELOG.md'),
     examples,
+    pages,
   };
 }
 
@@ -144,6 +179,7 @@ export function checkRelease(repo, { tag = null, published = null, filesOnly = f
 
   // Examples
   let dependants = 0;
+  const pinned = new Set();
   for (const example of repo.examples) {
     const where = `examples/${example.name}`;
     const spec = example.pkg.dependencies?.[PACKAGE] ?? example.pkg.devDependencies?.[PACKAGE];
@@ -158,6 +194,7 @@ export function checkRelease(repo, { tag = null, published = null, filesOnly = f
       fail(`${where} depends on ${PACKAGE} "${spec}": pin an exact published version`);
       continue;
     }
+    pinned.add(spec);
     if (published === null) skip(`${where} pins ${spec}: not looked up on npm (--offline)`);
     else if (published.includes(spec)) ok(`${where} pins ${spec}, which is published`);
     else fail(`${where} pins ${spec}, which is not on npm (published: ${published.join(', ') || 'none'})`);
@@ -165,6 +202,28 @@ export function checkRelease(repo, { tag = null, published = null, filesOnly = f
     if (!example.lock) continue;
     if (locked?.version === spec && !locked.link) ok(`${where}/package-lock.json has ${spec}`);
     else fail(`${where}/package-lock.json has ${locked?.link ? `a link to ${locked.resolved}` : (locked?.version ?? 'nothing')}, package.json pins ${spec}`);
+  }
+  // The pages that load the package from a CDN: the version is in an import map.
+  for (const page of repo.pages ?? []) {
+    const where = `examples/${page.name}/index.html`;
+    for (const pin of page.pins) {
+      dependants++;
+      if (pin.error) {
+        fail(`${where}: an import map is not JSON (${pin.error})`);
+        continue;
+      }
+      if (!SEMVER.test(pin.version ?? '')) {
+        fail(`${where} loads ${PACKAGE} from ${pin.url}: name an exact published version (${PACKAGE}@<version>)`);
+        continue;
+      }
+      if (published === null) skip(`${where} loads ${PACKAGE}@${pin.version} from a CDN: not looked up on npm (--offline)`);
+      else if (published.includes(pin.version)) ok(`${where} loads ${PACKAGE}@${pin.version} from a CDN, which is published`);
+      else fail(`${where} loads ${PACKAGE}@${pin.version} from a CDN, which is not on npm (published: ${published.join(', ') || 'none'})`);
+      // The pins move together after a release; this one is in no package.json.
+      if (pinned.size && !pinned.has(pin.version)) {
+        fail(`${where} loads ${PACKAGE}@${pin.version} from a CDN, the examples' package.json pin ${[...pinned].join(', ')}: move the import map too`);
+      }
+    }
   }
   if (!dependants) skip(`no example depends on ${PACKAGE}`);
 
@@ -219,7 +278,9 @@ async function main(argv) {
 
   let published = null;
   const lines = [];
-  const pins = repo.examples.some((e) => dependencyShape(e.pkg.dependencies?.[PACKAGE] ?? e.pkg.devDependencies?.[PACKAGE]) === 'pinned');
+  const pins =
+    repo.examples.some((e) => dependencyShape(e.pkg.dependencies?.[PACKAGE] ?? e.pkg.devDependencies?.[PACKAGE]) === 'pinned') ||
+    repo.pages.some((page) => page.pins.some((pin) => SEMVER.test(pin.version ?? '')));
   if (!options.offline && pins) {
     try {
       published = await publishedVersions(options.registry);

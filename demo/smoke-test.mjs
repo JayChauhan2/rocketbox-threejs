@@ -569,9 +569,26 @@ try {
     check('orbiting draws while paused', orbit > 0 && !beforeOrbit.equals(await shot()), `${orbit} draw calls`);
 
     // The turn eases out to its end before the loop stops: a later redraw
-    // for another reason finds nothing of it left to play.
-    let settled = Infinity;
-    for (let tries = 0; tries < 20 && settled > 0; tries += 1) settled = await countDraws(400);
+    // for another reason finds nothing of it left to play. Damping works by
+    // the frame, not by the clock: the turn takes about 150 frames to run
+    // out, which a software renderer on a busy machine spreads over ten
+    // seconds and more. So the wait is counted in frames: until more of them
+    // pass without a draw than the viewer lets pass before it stops (30), or
+    // four times what the turn needs.
+    const frames = await page.evaluate(() => new Promise((done) => {
+      let last = window.__drawCalls;
+      let quiet = 0;
+      let count = 0;
+      const frame = () => {
+        count += 1;
+        quiet = window.__drawCalls === last ? quiet + 1 : 0;
+        last = window.__drawCalls;
+        if (quiet >= 45 || count >= 600) done(count);
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }));
+    const settled = await countDraws(400);
     const redraw = () => page.evaluate(async () => {
       document.getElementById('lighting').dispatchEvent(new Event('change'));
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -582,7 +599,7 @@ try {
     for (let i = 0; i < 10; i += 1) later = await redraw();
     const creep = Math.hypot(...later.map((v, i) => v - rest[i]));
     check('after an orbit the camera comes to rest before the loop stops', settled === 0 && creep < 0.002,
-      `${settled} draw calls in 400 ms at rest, then ${(creep * 1000).toFixed(1)} mm of travel over ten redraws`);
+      `${settled} draw calls in 400 ms after ${frames} frames, then ${(creep * 1000).toFixed(1)} mm of travel over ten redraws`);
 
     // A window moved to a screen of another density while nothing is drawn.
     const size = () => page.locator('#scene').evaluate((canvas) => ({ width: canvas.width, label: document.getElementById('picture-size').options[0].textContent }));
@@ -876,6 +893,37 @@ try {
     });
   }
   if (opened && site) {
+    // The level picker compares levels on the same clip: Loop stays as it was
+    // set. The next avatar, and an address with loop=, set it anew.
+    const loopState = async () => ({
+      pressed: await page.locator('#anim-loop').getAttribute('aria-pressed'),
+      plays: (await page.evaluate(() => window.rocketboxDemo.animation()))?.loop,
+    });
+    const toLevel = async (lod) => {
+      await page.locator(`label[for="lod-${lod}"]`).click();
+      await page.waitForFunction((name) => window.rocketboxDemo.current()?.lod === name, lod, { timeout: TIMEOUT });
+    };
+    await page.goto(new URL(`?avatar=${id}&lod=mid`, base).href);
+    await shown(id);
+    await page.locator('#anim-loop').click();
+    await toLevel('low');
+    const kept = await loopState();
+    check('a level change keeps Loop switched off, and the clip plays once', kept.pressed === 'false' && kept.plays === false, JSON.stringify(kept));
+    if (cards.length > 1) {
+      await page.locator('#next').click();
+      await page.waitForFunction((name) => ![null, name].includes(window.rocketboxDemo.current()?.id ?? null), id, { timeout: TIMEOUT });
+      const next = await loopState();
+      check("the next avatar starts on its clip's own Loop default", next.pressed === 'true' && next.plays === true, JSON.stringify(next));
+    }
+    await page.goto(new URL(`?avatar=${id}&lod=mid&loop=false`, base).href);
+    await shown(id);
+    const linked = await loopState();
+    await toLevel('low');
+    const linkedLow = await loopState();
+    check('loop=false in the address switches Loop off, and a level change keeps it',
+      [linked, linkedLow].every((state) => state.pressed === 'false' && state.plays === false), JSON.stringify({ linked, linkedLow }));
+  }
+  if (opened && site) {
     // Capture the copied URL without touching the user's clipboard.
     await page.goto(new URL(`?avatar=${id}&lod=low&anim=walk&animTime=0.25&unrelated=1`, base).href);
     await shown(id);
@@ -891,7 +939,7 @@ try {
     const link = new URL(await page.evaluate(() => window.copiedLink));
     check('the share link only includes the selected face weights and viewer settings',
       !link.searchParams.has('unrelated') && link.searchParams.get('AK_25_JawOpen') === '0.4' &&
-      !link.searchParams.has('AK_44_MouthSmileLeft'));
+      !link.searchParams.has('AK_44_MouthSmileLeft') && !link.searchParams.has('loop') && !link.searchParams.has('expression'));
     check('editing and copying leave history alone', await page.evaluate(() => window.history.length) === historyLength);
     await page.goto(link.href);
     await shown(id);
@@ -946,6 +994,24 @@ try {
       settings.has('animTime') && settings.get('AK_44_MouthSmileLeft') === '1' && numbers.every(([, value]) => /^\d+(\.\d{1,3})?$/.test(value)),
       JSON.stringify(numbers));
 
+    // Loop switched off on a clip that loops, with a named expression: the
+    // opened link plays the clip once and its picker names the expression.
+    await page.locator('#anim-loop').click();
+    await page.locator('#copy-link').click();
+    const switched = new URL(await page.inputValue('#share-url'));
+    check('a link copied with Loop switched off and an expression picked says so',
+      switched.searchParams.get('loop') === 'false' && switched.searchParams.get('expression') === 'happy', switched.search);
+    await page.goto(switched.href);
+    await shown(id);
+    const restored = {
+      loop: await page.locator('#anim-loop').getAttribute('aria-pressed'),
+      plays: (await page.evaluate(() => window.rocketboxDemo.animation()))?.loop,
+      expression: await page.inputValue('#expression'),
+      smile: await page.inputValue('#m-AK_44_MouthSmileLeft'),
+    };
+    check('the opened link keeps Loop off, plays the clip once and names the expression the face shows',
+      restored.loop === 'false' && restored.plays === false && restored.expression === 'happy' && restored.smile === '1', JSON.stringify(restored));
+
     // Stepping on and straight back while the next avatar still downloads
     // leaves the avatar on screen as it was, Copy link included.
     if (cards.length > 1) {
@@ -958,8 +1024,10 @@ try {
       await page.route('**/*.glb', hold);
       cancelling = true;
       try {
+        // listening before the click: the request may leave before the click returns
+        const asked = page.waitForRequest('**/*.glb', { timeout: TIMEOUT });
         await page.locator('#next').click();
-        await page.waitForRequest('**/*.glb', { timeout: TIMEOUT });
+        await asked;
         const during = await page.locator('#copy-link').isDisabled();
         await page.locator('#prev').click();
         await page.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
@@ -970,6 +1038,344 @@ try {
         await page.waitForTimeout(250);
         cancelling = false;
       }
+    }
+
+    // The same through the history, to a link that names an expression: the
+    // load is dropped, so the menu and Copy link keep the face on screen.
+    if (cards.length > 1) {
+      await page.selectOption('#expression', 'surprised');
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      const hold = async (route) => {
+        await held;
+        await route.continue().catch(() => {});
+      };
+      await page.route('**/*.glb', hold);
+      cancelling = true;
+      try {
+        const asked = page.waitForRequest('**/*.glb', { timeout: TIMEOUT });
+        await page.evaluate((href) => {
+          window.history.pushState(null, '', href);
+          window.dispatchEvent(new window.PopStateEvent('popstate'));
+        }, `?avatar=${cards[1]}&expression=happy`);
+        await asked;
+        await page.goBack();
+        await page.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        const menu = await page.inputValue('#expression');
+        // the link itself, without the clipboard
+        const copied = await page.evaluate(() => {
+          let url = '';
+          Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: (text) => { url = text; } } });
+          document.getElementById('copy-link').click();
+          return new URL(url).searchParams.get('expression');
+        });
+        check('a dropped load of a link with an expression leaves the menu and Copy link on the face on screen',
+          menu === 'surprised' && copied === 'surprised', JSON.stringify({ menu, copied }));
+      } finally {
+        release();
+        await page.unroute('**/*.glb', hold);
+        await page.waitForTimeout(250);
+        cancelling = false;
+      }
+    }
+  }
+
+  // ---------- screen readers, keys and touch (#40) ----------
+  const assistive = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    await assistive.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await assistive.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    const apage = await assistive.newPage();
+    await apage.goto(new URL('#examples', base).href, { waitUntil: 'load' });
+    await apage.waitForFunction(() => document.body.dataset.view === 'examples' && document.body.dataset.app === 'ready', null, { timeout: TIMEOUT });
+    // The names and levels the accessibility tree gives, not the markup.
+    const titles = await apage.locator('#examples').getByRole('heading', { level: 2 }).allTextContents();
+    const links = await apage.locator('#examples .example-links a').evaluateAll((all) => all.map((a) => a.getAttribute('aria-label') ?? a.textContent.trim()));
+    let named = titles.length > 0 && new Set(links).size === links.length;
+    for (const title of titles) {
+      named &&= await apage.getByRole('link', { name: `Open ${title} live`, exact: true }).count() === 1 &&
+        await apage.getByRole('link', { name: `${title} source`, exact: true }).count() === 1;
+    }
+    check('each example is an h2 under the page title, with links named after it',
+      named && await apage.locator('#examples').getByRole('heading', { level: 3 }).count() === 0, JSON.stringify({ titles, links }));
+
+    // The canvas takes focus and keys, and says so: its role, its label, and
+    // a way to turn and zoom the view without a pointer.
+    await apage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'load' });
+    await apage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+    const scene = apage.getByRole('application', { name: /^3D view of the avatar\./ });
+    check('the canvas is an application whose name gives its keys',
+      await scene.count() === 1 && /Left and Right arrows change the avatar, W A S D turn the view, plus and minus zoom/.test(await scene.getAttribute('aria-label') ?? ''));
+    if (await apage.locator('#rotate').getAttribute('aria-pressed') === 'true') await apage.locator('#rotate').click();
+    await apage.waitForTimeout(600); // a turn under way comes to rest
+    await apage.locator('#scene').focus();
+    // Where the camera is from the avatar: the angle round it, its height, its distance.
+    const eye = async () => {
+      const [x, y, z] = await apage.evaluate(() => window.rocketboxDemo.camera());
+      return { angle: Math.atan2(x, z), y, flat: Math.hypot(x, z) };
+    };
+    const press = async (key) => {
+      await apage.keyboard.press(key);
+      return eye();
+    };
+    const start = await eye();
+    const left = await press('a');
+    const centre = await press('d');
+    const up = await press('w');
+    const level = await press('s');
+    const near = await press('+');
+    const nearer = await press('=');
+    const far = await press('-');
+    const close = (a, b) => Math.abs(a - b) < 1e-3;
+    check('A and D turn the view round the avatar, and back',
+      close(left.angle, start.angle - Math.PI / 12) && close(left.y, start.y) && close(centre.angle, start.angle) && close(centre.flat, start.flat),
+      JSON.stringify({ start, left, centre }));
+    check('W and S tilt the view, and back', up.y > start.y + 0.05 && close(level.y, start.y) && close(level.angle, start.angle), JSON.stringify({ start, up, level }));
+    check('plus and minus zoom in and out', near.flat < start.flat * 0.9 && nearer.flat < near.flat * 0.9 && close(far.flat, near.flat), JSON.stringify({ start, near, nearer, far }));
+    for (let presses = 0; presses < 40; presses += 1) await apage.keyboard.press('+');
+    const nearest = await eye();
+    const pressedAgain = await press('+');
+    check('zooming by key stops at the nearest distance the controls allow',
+      nearest.flat > 0.2 && nearest.flat < near.flat && close(pressedAgain.flat, nearest.flat), JSON.stringify({ nearest, pressedAgain }));
+    check('the view keys leave the avatar and the page where they were',
+      await apage.evaluate(() => window.rocketboxDemo.current()?.id) === id && await apage.evaluate(() => document.activeElement?.id) === 'scene');
+
+    // What changes without moving the focus is said through the one polite
+    // live region: every text it takes is kept here, as a screen reader hears it.
+    await apage.evaluate(() => {
+      window.__said = [];
+      const region = document.getElementById('announce');
+      new window.MutationObserver(() => {
+        if (region.textContent) window.__said.push(region.textContent);
+      }).observe(region, { childList: true, characterData: true, subtree: true });
+      Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+    });
+    const said = async () => {
+      await apage.waitForTimeout(300);
+      return apage.evaluate(() => window.__said.splice(0));
+    };
+    check('the live region is a polite status in the accessibility tree, with nothing to see',
+      await apage.locator('#announce').evaluate((region) => {
+        const box = region.getBoundingClientRect();
+        const style = window.getComputedStyle(region);
+        return region.getAttribute('role') === 'status' && !region.closest('[hidden]') && style.display !== 'none' && style.visibility !== 'hidden' && box.width <= 1 && box.height <= 1;
+      }));
+    if (cards.length > 1) {
+      const name = (avatar) => avatar.replace(/_/g, ' ');
+      await apage.keyboard.press('ArrowRight'); // the canvas still has the focus
+      await apage.waitForFunction((n) => document.body.dataset.ready === n, cards[1], { timeout: TIMEOUT });
+      const byKey = await said();
+      await apage.locator('#prev').focus();
+      await apage.keyboard.press('Enter');
+      await apage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+      const byButton = await said();
+      check('stepping to another avatar says its name, by arrow key and by button',
+        byKey.join('|') === `Showing ${name(cards[1])}` && byButton.join('|') === `Showing ${name(id)}` &&
+        await apage.evaluate(() => document.activeElement?.id) === 'prev', JSON.stringify({ byKey, byButton }));
+    }
+    const levels = apage.locator('#lods input:not(:checked)');
+    if (await levels.count() > 0) {
+      const level = await apage.evaluate(() => window.rocketboxDemo.current().lod);
+      await levels.first().evaluate((input) => input.click()); // the level buttons are rebuilt by the pick
+      await apage.waitForFunction(([n, was]) => document.body.dataset.ready === n && window.rocketboxDemo.current().lod !== was, [id, level], { timeout: TIMEOUT });
+      const onLevel = await said();
+      check('another level of the same avatar announces no avatar change', onLevel.length === 0, JSON.stringify(onLevel));
+    }
+    await apage.locator('#copy-link').click();
+    const linkSaid = await said();
+    await apage.locator('#copy').click();
+    const codeSaid = await said();
+    await apage.locator('#copy').click();
+    const codeSaidAgain = await said();
+    check('Copy link and Copy say so, each time they are pressed',
+      linkSaid.join('|') === 'Link copied' && codeSaid.join('|') === 'Code copied' && codeSaidAgain.join('|') === 'Code copied',
+      JSON.stringify({ linkSaid, codeSaid, codeSaidAgain }));
+  } finally {
+    await assistive.close();
+  }
+  // A phone: the face sliders are tall enough for a finger.
+  const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    await touch.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await touch.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    const tpage = await touch.newPage();
+    await tpage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'load' });
+    await tpage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+    const sliders = await tpage.evaluate(() => ({
+      coarse: window.matchMedia('(pointer: coarse)').matches,
+      heights: [...document.querySelectorAll('#morphs input[type="range"]')].map((input) => input.getBoundingClientRect().height),
+    }));
+    check('on a touch screen the face sliders are at least 24 px tall',
+      sliders.coarse && sliders.heights.length > 0 && Math.min(...sliders.heights) >= 24, JSON.stringify({ coarse: sliders.coarse, least: Math.min(...sliders.heights) }));
+  } finally {
+    await touch.close();
+  }
+
+  // ---------- the clip set beside the avatar (#86) ----------
+  // The avatar shows when its own file is in. Its clip set is asked for at
+  // the same time, not after it, and a set that is slow or fails does not
+  // hold the avatar back: its clips start when they arrive.
+  {
+    const isClips = (url) => /\/animations\/[^/]+\.glb$/.test(url.pathname);
+    const isAvatar = (url) => url.pathname.endsWith('.glb') && !isClips(url);
+    const quiet = async (context) => {
+      await context.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      await context.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    };
+    const waiting = (p) => p.evaluate(() => ({
+      current: window.rocketboxDemo.current()?.id ?? null,
+      ready: document.body.dataset.ready,
+      overlay: !document.getElementById('loading').hidden,
+      animation: window.rocketboxDemo.animation(),
+      note: document.getElementById('anim-note').textContent,
+      card: document.getElementById('anim-card').checkVisibility(),
+      switches: document.getElementById('anim-loop').checkVisibility(),
+      failed: document.getElementById('anim-error').checkVisibility(),
+      talk: !document.getElementById('talk').disabled,
+    }));
+    const slow = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await quiet(slow);
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      let clipsAsked;
+      const asked = new Promise((resolve) => { clipsAsked = resolve; });
+      await slow.route(isClips, async (route) => {
+        clipsAsked(true);
+        await held;
+        await route.continue().catch(() => {});
+      });
+      // The first avatar's file waits for the clip set's request, a while at
+      // most: one that comes only after the avatar is in never arrives here.
+      let together = null;
+      await slow.route(isAvatar, async (route) => {
+        const first = together === null;
+        const came = await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, 3000, false))]);
+        if (first) together = came;
+        await route.continue().catch(() => {});
+      });
+      const spage = await slow.newPage();
+      const errors = [];
+      spage.on('pageerror', (e) => errors.push(e.message));
+      spage.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      try {
+        // a link that names a clip and both switches: they hold when the set comes late
+        await spage.goto(new URL(`?avatar=${encodeURIComponent(id)}&anim=walk&loop=false&inplace=false`, base).href);
+        await spage.waitForFunction(() => window.rocketboxDemo?.current() && document.getElementById('loading').hidden, null, { timeout: TIMEOUT });
+        check('the clip set is asked for while the avatar still downloads', together === true);
+        const before = await waiting(spage);
+        check('the avatar is on screen, the loading bar gone and Talk ready, while its clip set still downloads',
+          before.current === id && !before.overlay && before.talk && before.animation === null && before.ready === '', JSON.stringify(before));
+        check('the Animation card says the clips are loading, with nothing to press yet',
+          before.card && before.note === 'Loading animations…' && !before.switches && !before.failed, JSON.stringify(before));
+        const read = await readCanvas(spage);
+        const above = read.error ? null : canvasVerdict(upperRows(read.rgba, read.cols, read.rows, ABOVE_GROUND));
+        check('the avatar stands in view before its clips are in', !!above && !above.empty, read.error ?? JSON.stringify({ colours: above.colours, drawn: above.drawn }));
+
+        if (cards.length > 1) {
+          // On to the next avatar and straight back while that one downloads:
+          // the one on screen still gets its clips, and is ready only then.
+          let releaseNext;
+          const heldNext = new Promise((resolve) => { releaseNext = resolve; });
+          const holdNext = async (route) => {
+            await heldNext;
+            await route.continue().catch(() => {});
+          };
+          await spage.route(isAvatar, holdNext);
+          try {
+            const next = spage.waitForRequest((r) => isAvatar(new URL(r.url())), { timeout: TIMEOUT });
+            await spage.locator('#next').click();
+            await next;
+            await spage.goBack();
+            await spage.waitForFunction((n) => new URLSearchParams(window.location.search).get('avatar') === n, id, { timeout: TIMEOUT });
+            await spage.waitForTimeout(250);
+            const back = await waiting(spage);
+            check('stepping on and back keeps the avatar waiting for its clips, without an error',
+              back.current === id && back.ready === '' && back.card && !back.failed && back.note === 'Loading animations…', JSON.stringify(back));
+          } finally {
+            releaseNext();
+            await spage.unroute(isAvatar, holdNext);
+          }
+        }
+
+        release();
+        await spage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        const after = await spage.evaluate(() => ({
+          animation: window.rocketboxDemo.animation(),
+          loop: document.getElementById('anim-loop').getAttribute('aria-pressed'),
+          inPlace: document.getElementById('anim-inplace').getAttribute('aria-pressed'),
+          chip: document.querySelector('input[name="clip"]:checked')?.value ?? null,
+          switches: document.getElementById('anim-loop').checkVisibility(),
+          note: document.getElementById('anim-note').textContent,
+        }));
+        check('clips that arrive late start the clip the link names, with its Loop and In place switches',
+          after.animation?.clip === 'walk' && after.animation.loop === false && after.loop === 'false' && after.inPlace === 'false' &&
+          after.chip === 'walk' && after.switches && after.note !== 'Loading animations…', JSON.stringify(after));
+        check('no error while the clips came late', errors.length === 0, errors.join(' | '));
+      } finally {
+        release();
+      }
+    } finally {
+      await slow.close();
+    }
+
+    const broken = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await quiet(broken);
+      await broken.route(isClips, (route) => route.abort());
+      const bpage = await broken.newPage();
+      await bpage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href);
+      await bpage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+      const state = await waiting(bpage);
+      const read = await readCanvas(bpage);
+      const above = read.error ? null : canvasVerdict(upperRows(read.rgba, read.cols, read.rows, ABOVE_GROUND));
+      check('a clip set that fails leaves the avatar on screen, with a note in place of the Animation card',
+        state.current === id && !state.overlay && state.failed && !state.card && state.animation === null && !!above && !above.empty, JSON.stringify(state));
+    } finally {
+      await broken.close();
+    }
+  }
+
+  // ---------- before the viewer's script is in (#87) ----------
+  // A card opens the viewer at once, and its script follows. Until it is in,
+  // the avatar's name shows and nothing that needs the script can be pressed.
+  {
+    const early = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await early.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      await early.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      await early.route((url) => /\/viewer[^/]*\.js$/.test(url.pathname), async (route) => {
+        await held;
+        await route.continue().catch(() => {});
+      });
+      const epage = await early.newPage();
+      try {
+        await epage.goto(base, { waitUntil: 'load' });
+        await epage.waitForFunction(() => document.body.dataset.app === 'ready', null, { timeout: TIMEOUT });
+        const script = epage.waitForRequest((r) => /\/viewer[^/]*\.js$/.test(new URL(r.url()).pathname), { timeout: TIMEOUT });
+        await epage.locator(`#grid a.avatar-card[data-id="${id}"]`).click();
+        await script;
+        const pressable = () => epage.evaluate(() => new Promise((done) => requestAnimationFrame(() => done({
+          title: document.getElementById('viewer-title').checkVisibility() ? document.getElementById('viewer-title').textContent : null,
+          shown: ['back', 'prev', 'next', 'talk', 'rotate', 'lighting', 'anim-loop', 'copy', 'reset', 'download']
+            .filter((name) => document.getElementById(name).checkVisibility()),
+        }))));
+        const before = await pressable();
+        const name = await epage.locator(`#grid a.avatar-card[data-id="${id}"] .card-title`).textContent();
+        check('before the viewer script is in, the avatar\'s name shows, with All avatars and no control that needs the script',
+          before.title === name && before.shown.join() === 'back', JSON.stringify(before));
+        release();
+        await epage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        const after = await pressable();
+        check('with the script in, the controls and Previous/Next show',
+          ['prev', 'next', 'talk', 'rotate', 'lighting', 'anim-loop', 'copy', 'download'].every((n) => after.shown.includes(n)), JSON.stringify(after));
+      } finally {
+        release();
+      }
+    } finally {
+      await early.close();
     }
   }
 

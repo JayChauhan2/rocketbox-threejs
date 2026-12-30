@@ -47,6 +47,11 @@ code { font-family: var(--mono); font-size: 0.92em; }
   padding: 8px 12px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600;
 }
 .skip:focus { top: 8px; }
+/* For screen readers only: the live region that says what moved no focus. */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 
 /* ---------- header and footer ---------- */
 
@@ -114,6 +119,10 @@ input[type="search"]::placeholder { color: #8c96a1; }
 input:hover, select:hover { border-color: #46515d; }
 
 input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+/* A finger needs more than the 16 px a slider is by default. */
+@media (pointer: coarse) {
+  input[type="range"] { min-height: 24px; }
+}
 
 /* ---------- gallery ---------- */
 
@@ -192,7 +201,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
   background: var(--surface-2); border-right: 1px solid var(--border);
 }
 .example-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 14px 18px 16px; min-width: 0; }
-.example-title { margin: 0; font-size: 16px; font-weight: 650; }
+.example-title { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.5; }
 .example-desc { margin: 0; max-width: var(--measure); color: var(--muted); font-size: 14px; line-height: 1.5; }
 .example-badge {
   align-self: flex-start; padding: 1px 8px; border-radius: 999px;
@@ -255,6 +264,9 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
 #viewer.viewer-failed { grid-template-columns: minmax(0, 1fr); }
 .stage .panel-head { position: absolute; top: 76px; left: 16px; right: 16px; }
 #viewer.viewer-failed .panel, #viewer.viewer-failed .stage-nav { display: none; }
+/* Until the viewer's script is in, the panel shows the avatar's name alone:
+   its controls, and Previous and Next, have nothing behind them yet. */
+#viewer:not(.viewer-on) .panel > :not(.panel-head), #viewer:not(.viewer-on) :is(#prev, #next) { display: none; }
 
 .panel {
   min-height: 0; overflow-y: auto; overscroll-behavior: contain;

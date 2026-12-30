@@ -5,11 +5,11 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const examples = ['plain-html/index.html', 'face-tracking/main.js'];
+const examples = ['plain-html/index.html', 'cdn-library/index.html', 'face-tracking/main.js'];
 // Match only the local default, keeping the query override and quote style.
 const declaration = /^([ \t]*const AVATAR_BASE = new URLSearchParams\(location\.search\)\.get\('base'\) \?\? )(['"])\.\/avatars\/\2;(?=\r?$)/gm;
 
-// Validate both copies before writing either. The inputs under examples/ stay
+// Validate every copy before writing any. The inputs under examples/ stay
 // untouched; only the staged defaults move to the root of the Pages site.
 export function stagePlainExamples(dist) {
   const staged = examples.map((example) => {

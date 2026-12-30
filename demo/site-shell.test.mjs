@@ -12,7 +12,7 @@ import { test } from 'node:test';
 const here = import.meta.dirname;
 const read = (...parts) => readFileSync(join(here, ...parts), 'utf8');
 
-const EXAMPLES = ['plain-html', 'vite-library', 'react-three-fiber', 'face-tracking', 'react-avatar-table'];
+const EXAMPLES = ['plain-html', 'cdn-library', 'vite-library', 'react-three-fiber', 'face-tracking', 'react-avatar-table'];
 
 test('the demo has an SVG favicon from the brand mark, copied to the site root', () => {
   const favicon = read('favicon.svg');
@@ -112,4 +112,41 @@ test('the footer names the visit counting and its switch sets skipgc', () => {
   assert.match(html, /<input type="checkbox" id="count-toggle" \/> Don't count me/);
   assert.match(html, /localStorage\.setItem\('skipgc', 't'\)/);
   assert.match(html, /localStorage\.removeItem\('skipgc'\)/);
+});
+
+test('each example has an h2 and links named after it', () => {
+  const html = read('index.html');
+  const cards = html.split('<li class="example">').slice(1);
+  assert.equal(cards.length, EXAMPLES.length);
+  const names = new Set();
+  cards.forEach((card, i) => {
+    const title = card.match(/<h2 class="example-title">([^<]+)<\/h2>/)?.[1];
+    assert.ok(title, `${EXAMPLES[i]}: no h2 title`);
+    // The visible text stays short; the name a screen reader lists says which example.
+    assert.ok(card.includes(`data-goatcounter-click="example:${EXAMPLES[i]}" aria-label="Open ${title} live">Open live</a>`), `${EXAMPLES[i]}: Open live`);
+    assert.ok(card.includes(`data-goatcounter-click="example-source:${EXAMPLES[i]}" aria-label="${title} source">Source</a>`), `${EXAMPLES[i]}: Source`);
+    names.add(title);
+  });
+  assert.equal(names.size, cards.length, 'two examples share a title');
+  // The page's headings step down one level at a time.
+  assert.doesNotMatch(html, /<h3[\s>]/);
+});
+
+test('sliders are at least 24 px tall for a coarse pointer', () => {
+  const block = read('style.css').match(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}/);
+  assert.ok(block, 'no (pointer: coarse) block');
+  const height = block[1].match(/input\[type="range"\]\s*\{[^}]*min-height:\s*(\d+)px;/);
+  assert.ok(height && Number(height[1]) >= 24, 'the sliders have no minimum height there');
+});
+
+test('the canvas is an interactive element whose label names its keys', () => {
+  const canvas = read('index.html').match(/<canvas id="scene"[^>]*>/)?.[0] ?? '';
+  // It takes focus and keys: not an image.
+  assert.match(canvas, /role="application"/);
+  const label = canvas.match(/aria-label="([^"]+)"/)?.[1] ?? '';
+  assert.match(label, /Left and Right arrows change the avatar/);
+  assert.match(label, /W A S D turn the view, plus and minus zoom/);
+  // The keys the label names are the keys the viewer listens for.
+  const keys = read('viewer.js').match(/const VIEW_KEYS = \{([\s\S]*?)\n {2}\};/)?.[1] ?? '';
+  for (const key of ['a:', 'd:', 'w:', 's:', "'+':", "'-':"]) assert.ok(keys.includes(`\n    ${key} `), `no ${key} in VIEW_KEYS`);
 });

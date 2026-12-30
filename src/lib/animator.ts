@@ -205,13 +205,14 @@ export class AvatarAnimator {
   private readonly ramps = new Map<AnimationAction, Ramp>();
   private active: AnimationAction | null = null;
   private held = false;
+  private warnedNonFiniteDelta = false;
   private followUp: { clip: AnimationClip; inPlace: boolean; finished: boolean } | null = null;
   private readonly onFinished = ({ action }: { action: AnimationAction }) => {
     if (action === this.active && this.followUp) this.followUp.finished = true;
   };
 
   constructor(target: AvatarTarget, options: AvatarAnimatorOptions = {}) {
-    this.root = avatarScene(target);
+    this.root = avatarScene(target, 'new AvatarAnimator');
     this.mixer = new AnimationMixer(this.root);
     this.options = {
       inPlace: options.inPlace ?? false,
@@ -429,10 +430,21 @@ export class AvatarAnimator {
    * moves the meshes' bounding spheres to where the pelvis is now (see the
    * `bounds` option). Fade durations use the magnitude of `mixer.timeScale`:
    * zero pauses a fade, at half speed a fade takes twice as long, and reverse
-   * playback still fades toward the target weight.
+   * playback still fades toward the target weight. A negative delta plays in
+   * reverse. A delta that is not a finite number (`NaN`, `±Infinity`, or a
+   * value that is not a number) is ignored, with one `console.warn` per
+   * animator, so one bad frame (for example a first frame with no time stamp)
+   * leaves the clip, its weights and `mixer.time` unchanged and finite.
    */
   update(delta: number): void {
     if (this.held) return;
+    if (!Number.isFinite(delta)) {
+      if (!this.warnedNonFiniteDelta) {
+        this.warnedNonFiniteDelta = true;
+        console.warn(`rocketbox-threejs: update(delta) ignored a non-finite delta (${String(delta)})`);
+      }
+      return;
+    }
     for (const action of this.superseded) {
       const next = action.time + delta * action.getEffectiveTimeScale() * this.mixer.timeScale;
       if (next >= action.getClip().duration || next < 0) action.paused = true;
@@ -499,9 +511,17 @@ export class AvatarAnimator {
       // `.morphTargetInfluences[…]` and the like have no node name: they target the root as they are.
       const nodeName: string = parsed.nodeName ?? '';
       if (nodeName === '') {
-        steps.push({ track, name: track.name, bone: null, hold: false });
+        // A bare `.position` moves the animator's root: travel to hold when the root is a root node itself.
+        const hold =
+          inPlace &&
+          parsed.propertyName === 'position' &&
+          parsed.objectName === undefined &&
+          parsed.propertyIndex === undefined &&
+          this.motionNodes.has(this.root);
+        const up = hold ? this.restUp.get(this.root) : undefined;
+        steps.push({ track, name: track.name, bone: hold ? this.root : null, hold });
         kept.push(track.name);
-        key.push(track.name);
+        key.push(up ? `${track.name}\0${up.x},${up.y},${up.z}` : track.name);
         continue;
       }
       const bone = this.nodes.get(boneKey(nodeName));

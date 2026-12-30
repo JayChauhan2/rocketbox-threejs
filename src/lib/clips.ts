@@ -217,7 +217,7 @@ function measure(pelvisRotation: Quaternion, footInPelvis: Vector3, toeInPelvis:
  * `Bip01 Pelvis`, `Bip01 L Foot` and `Bip01 L Toe0`.
  */
 export function restMeasures(target: AvatarTarget): RestMeasures | null {
-  const root = avatarScene(target);
+  const root = avatarScene(target, 'restMeasures');
   let found: RestMeasures | null = null;
   root.traverse((object) => {
     if (found) return;
@@ -287,7 +287,7 @@ export function scaleRootMotion(clip: AnimationClip, scale: number): AnimationCl
   if (Math.abs(scale - 1) < 1e-6) return clip;
   const tracks = clip.tracks.map((track) => {
     const parsed = PropertyBinding.parseTrackName(track.name);
-    if (parsed.propertyName !== 'position' || boneKey(parsed.nodeName) !== PELVIS) return track;
+    if (parsed.propertyName !== 'position' || !parsed.nodeName || boneKey(parsed.nodeName) !== PELVIS) return track;
     return copyTrack(
       track,
       track.name,

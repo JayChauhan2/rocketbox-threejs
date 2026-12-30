@@ -167,6 +167,28 @@ describe('loadAvatar with a signal', () => {
     await vi.waitFor(() => expect(freed.length).toBeGreaterThan(0));
   });
 
+  it('stops reporting progress when an aborted custom loader is still downloading', async () => {
+    const arrival = deferred<GLTF>();
+    let emit!: (event: ProgressEvent) => void;
+    const loader = new GLTFLoader();
+    loader.loadAsync = (_url, onProgress) => {
+      emit = onProgress!;
+      return arrival.promise;
+    };
+    const controller = new AbortController();
+    const progress = vi.fn();
+    const loading = loadAvatar('/a.glb', { loader, signal: controller.signal, onProgress: progress });
+    const first = { loaded: 1, total: 2 } as ProgressEvent;
+    emit(first);
+    expect(progress).toHaveBeenCalledWith(first);
+
+    controller.abort();
+    await expect(loading).rejects.toMatchObject({ name: 'AbortError' });
+    emit({ loaded: 2, total: 2 } as ProgressEvent);
+    arrival.resolve(await new GLTFLoader().parseAsync(buildFixtureGlb(), ''));
+    expect(progress).toHaveBeenCalledOnce();
+  });
+
   it('disposes an avatar a loader of its own delivers after the abort', async () => {
     const arrival = deferred<GLTF>();
     const loader = { loadAsync: vi.fn(() => arrival.promise) } as unknown as GLTFLoader;

@@ -156,7 +156,7 @@ Les fichiers FBX sources de ces clips pèsent 133.8 MB : les fichiers glTF sont 
 
 ## Démarrage rapide
 
-Des exemples exécutables à copier se trouvent dans [`examples/`](examples/) : un simple fichier HTML sans étape de build, le chargeur avec Vite (une foule avec deux niveaux de détail), React Three Fiber, le suivi du visage avec MediaPipe, et un tableau des avatars construit avec FrontFamily à côté d’une visionneuse three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Vous pouvez aussi [les essayer en direct sur le site de démo](https://ch-bas.github.io/rocketbox-threejs/#examples).
+Des exemples exécutables à copier se trouvent dans [`examples/`](examples/) : un simple fichier HTML sans étape de build, le chargeur depuis un CDN via une import map (lui aussi sans étape de build), le chargeur avec Vite (une foule avec deux niveaux de détail), React Three Fiber, le suivi du visage avec MediaPipe, et un tableau des avatars construit avec FrontFamily à côté d’une visionneuse three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). Vous pouvez aussi [les essayer en direct sur le site de démo](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Installez le chargeur depuis npm ; three.js est une dépendance peer. Le paquet est uniquement en ESM (il n’y a pas de version CommonJS) : chargez-le avec `import`, ou avec `require()` sur Node 22.12+ et 20.19+ ; sur les versions plus anciennes, utilisez `await import('rocketbox-threejs')` :
 
@@ -450,7 +450,7 @@ pipeline/   téléchargement (download.mjs), conversion Blender (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        le chargeur rocketbox-threejs : lib/ (sources), test/ (Vitest)
 demo/       une page Vite pour parcourir les avatars convertis
-examples/   exemples exécutables : HTML simple, Vite, React Three Fiber, suivi du visage, tableau des avatars
+examples/   exemples exécutables : HTML simple, chargeur depuis un CDN, Vite, React Three Fiber, suivi du visage, tableau des avatars
 docs/       rapports de phase, le catalogue upstream, la référence de l'API
 cache/      sources téléchargées (non versionnées)
 out/        sortie du build : fichiers .glb, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ Les rapports de bugs, les problèmes d’avatars et les pull requests sont les b
 
 ## Confidentialité
 
-La page de démo compte les visites avec [GoatCounter](https://www.goatcounter.com/) : sans cookies et sans données personnelles. Elle enregistre les pages et avatars consultés, à quel niveau, et les contrôles utilisés (Talk, Copy, éclairage, filtres, curseurs de blendshapes par nom de forme). Le texte saisi dans le champ de recherche n’est jamais envoyé. La bibliothèque de chargement et les fichiers `.glb` ne contiennent aucun pistage.
+La page de démo compte les visites avec [GoatCounter](https://www.goatcounter.com/) : sans cookies et sans données personnelles. Elle enregistre les pages et avatars consultés, à quel niveau, et les contrôles utilisés (Talk, Copy, éclairage, filtres, curseurs de blendshapes par nom de forme). Le texte saisi dans le champ de recherche n’est jamais envoyé. L’interrupteur Don't count me du pied de page active l’indicateur `skipgc` de GoatCounter dans ce navigateur, qui n’envoie alors aucune requête de comptage. La bibliothèque de chargement et les fichiers `.glb` ne contiennent aucun pistage.
 
 ## Crédits et licence
 

@@ -52,11 +52,11 @@ export function avatarLod(
     throw new TypeError(`rocketbox-threejs: avatarLod expected low to be a number, got ${describe(threshold)}`);
   if (!(threshold >= 0))
     throw new RangeError(`rocketbox-threejs: avatarLod distance must be 0 or more, got ${threshold}`);
-  const mid = avatarScene(levels.mid);
-  const low = avatarScene(levels.low);
+  const mid = avatarScene(levels.mid, 'avatarLod');
+  const low = avatarScene(levels.low, 'avatarLod');
 
   camera.getWorldPosition(cameraPosition);
-  avatarScene(avatar).getWorldPosition(anchorPosition);
+  avatarScene(avatar, 'avatarLod').getWorldPosition(anchorPosition);
   const distance = cameraPosition.distanceTo(anchorPosition);
 
   const showingLow = low.visible && !mid.visible;

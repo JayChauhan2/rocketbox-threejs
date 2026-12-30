@@ -3,8 +3,11 @@
 // index.json. For react-avatar-table the folder is the repository's out/: an
 // out/ that already holds a build, another release or a file that differs from
 // the site's is left as it is, and the command says so.
+// A redirect is followed on the host --base names (and from its http address
+// to its https one); a redirect to another host is refused.
 //
 //   node examples/fetch-avatars.mjs plain-html
+//   node examples/fetch-avatars.mjs cdn-library
 //   node examples/fetch-avatars.mjs face-tracking
 //   node examples/fetch-avatars.mjs vite-library
 //   node examples/fetch-avatars.mjs react-three-fiber
@@ -25,6 +28,8 @@ import { MANIFEST_PLACES } from './react-avatar-table/avatar-manifest.js';
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DEFAULT_BASE = 'https://ch-bas.github.io/rocketbox-threejs/';
 const TIMEOUT_MS = 60_000;
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 20;
 
 const USAGE = `Fetch the avatar files an example needs from the project site.
 
@@ -32,9 +37,10 @@ Usage: node examples/fetch-avatars.mjs <example> [--base <url>]
 
 Examples:
   plain-html           Female_Adult_01.mid.glb into examples/plain-html/avatars/
+  cdn-library          Female_Adult_01 mid and the female clip set into examples/cdn-library/avatars/
   face-tracking        Male_Adult_01.mid.glb into examples/face-tracking/avatars/
   vite-library         Male_Adult_01 mid and low, and the male clip set, into examples/vite-library/public/avatars/
-  react-three-fiber    Female_Adult_01 and Male_Adult_01 mid into examples/react-three-fiber/public/avatars/
+  react-three-fiber    Female_Adult_01 and Male_Adult_01 mid and both clip sets into examples/react-three-fiber/public/avatars/
   react-avatar-table   index.json, every mid file, its thumbnail and the clip sets into out/
                        (233 files, about 136 MB; an out/ that holds a build is left as it is)
 
@@ -46,6 +52,10 @@ Options:
 // go in, relative to the repository root.
 export const EXAMPLES = {
   'plain-html': { dir: 'examples/plain-html/avatars', files: ['Female_Adult_01.mid.glb'] },
+  'cdn-library': {
+    dir: 'examples/cdn-library/avatars',
+    files: ['Female_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb'],
+  },
   'face-tracking': { dir: 'examples/face-tracking/avatars', files: ['Male_Adult_01.mid.glb'] },
   'vite-library': {
     dir: 'examples/vite-library/public/avatars',
@@ -53,7 +63,7 @@ export const EXAMPLES = {
   },
   'react-three-fiber': {
     dir: 'examples/react-three-fiber/public/avatars',
-    files: ['Female_Adult_01.mid.glb', 'Male_Adult_01.mid.glb'],
+    files: ['Female_Adult_01.mid.glb', 'Male_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb', 'animations/rocketbox-anims-male.glb'],
   },
   'react-avatar-table': { dir: 'out', fromIndex: true },
 };
@@ -104,6 +114,27 @@ export function filesFor(example, index) {
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /**
+ * `base` split into the folder the files are in, with a trailing slash, and
+ * the query that goes on every request, as joinAssetUrl in src/lib puts it. A
+ * fragment is dropped: it is never sent to a server.
+ */
+function splitBase(base) {
+  const baseUrl = new URL(base);
+  const query = baseUrl.search;
+  baseUrl.search = '';
+  baseUrl.hash = '';
+  if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
+  return { baseUrl, query };
+}
+
+/** `url` with the base's query, or as it is when the base has none. */
+function withQuery(url, query) {
+  const full = new URL(url);
+  if (query) full.search = query;
+  return full;
+}
+
+/**
  * Where `file`, a name from index.json, is written under `dir` and fetched
  * from under `baseUrl`. The names come from a downloaded document, so one that
  * would leave the folder or the base (`..`, an absolute path, a backslash, a
@@ -122,16 +153,43 @@ function placeFor(file, dir, baseUrl) {
   }
 }
 
+/**
+ * Whether a download asked of `from` may follow a redirect to `to`: the same
+ * origin, or the https address of the same host when `from` is plain http on
+ * the default port. Anywhere else is not the place --base named.
+ */
+export function mayFollow(from, to) {
+  if (to.origin === from.origin) return true;
+  return from.protocol === 'http:' && to.protocol === 'https:' && to.hostname === from.hostname && !from.port && !to.port;
+}
+
 async function download(url, timeout) {
+  const asked = new URL(url);
+  const signal = AbortSignal.timeout(timeout);
+  let at = asked;
   let response;
-  try {
-    response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
-    if (response.ok) return Buffer.from(await response.arrayBuffer());
-  } catch (error) {
-    const why = error?.name === 'TimeoutError' ? `no answer within ${timeout / 1000} s` : (error?.cause?.message ?? error?.message ?? error);
-    throw new Error(
-      `could not fetch ${url}: ${why}. The download needs the network: check the connection (and --base), or skip the download and add ?base=${DEFAULT_BASE} to the page URL`,
-    );
+  // Redirects are followed here, one at a time, so that one to another host is seen before anything is asked of it.
+  for (let hops = 0; ; hops += 1) {
+    try {
+      response = await fetch(at, { signal, redirect: 'manual' });
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      const why = error?.name === 'TimeoutError' ? `no answer within ${timeout / 1000} s` : (error?.cause?.message ?? error?.message ?? error);
+      throw new Error(
+        `could not fetch ${url}: ${why}. The download needs the network: check the connection (and --base), or skip the download and add ?base=${DEFAULT_BASE} to the page URL`,
+      );
+    }
+    const location = REDIRECTS.has(response.status) ? response.headers.get('location') : null;
+    if (!location || !URL.canParse(location, at)) break;
+    const to = new URL(location, at);
+    await response.body?.cancel();
+    if (!mayFollow(asked, to)) {
+      throw new Error(
+        `could not fetch ${url}: ${at.origin} redirects it to ${to.origin}, and a download is followed only on the host --base names, so nothing was fetched from there. If the files have moved, give their new address with --base`,
+      );
+    }
+    if (hops === MAX_REDIRECTS) throw new Error(`could not fetch ${url}: more than ${MAX_REDIRECTS} redirects`);
+    at = to;
   }
   throw new Error(`${url} answered HTTP ${response.status}`);
 }
@@ -154,8 +212,16 @@ async function writeWhole(dest, bytes) {
  */
 export async function fetchExample(example, { base = DEFAULT_BASE, root = ROOT, log = console.log, timeout = TIMEOUT_MS } = {}) {
   const spec = specFor(example);
-  const baseUrl = new URL(base.endsWith('/') ? base : `${base}/`);
-  const indexUrl = new URL('index.json', baseUrl);
+  const invalidBase = `--base must be an http(s) URL of the folder that holds index.json, got ${JSON.stringify(base)}; include http:// or https:// (for a local server, e.g. http://localhost:8080/)`;
+  let baseUrl;
+  let query;
+  try {
+    ({ baseUrl, query } = splitBase(base));
+  } catch {
+    throw new Error(invalidBase);
+  }
+  if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') throw new Error(invalidBase);
+  const indexUrl = withQuery(new URL('index.json', baseUrl), query);
   const indexBytes = await download(indexUrl, timeout);
   let index;
   try {
@@ -189,7 +255,7 @@ export async function fetchExample(example, { base = DEFAULT_BASE, root = ROOT, 
     }
     // index.json is written as it was served, every level listed: the dev
     // server offers only the levels whose files are on disk.
-    const bytes = file === 'index.json' ? indexBytes : await download(url, timeout);
+    const bytes = file === 'index.json' ? indexBytes : await download(withQuery(url, query), timeout);
     const actual = sha256(bytes);
     if (expected && actual !== expected) {
       throw new Error(`${file}: sha256 ${actual} does not match index.json (${expected})`);

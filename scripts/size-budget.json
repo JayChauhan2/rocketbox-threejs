@@ -62,8 +62,8 @@
       "gzip": 337
     },
     "bundle: import { loadAvatar }": {
-      "raw": 11841,
-      "gzip": 4375
+      "raw": 11784,
+      "gzip": 4360
     }
   }
 }

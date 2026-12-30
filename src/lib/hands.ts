@@ -159,7 +159,7 @@ export function attachToHand(avatar: AvatarTarget, object: Object3D, hand: Hand,
     }
   }
   const name = `Bip01 ${SIDE[hand]} Hand`;
-  const handBone = findBone(avatarScene(avatar), name);
+  const handBone = findBone(avatarScene(avatar, 'attachToHand'), name);
   if (!handBone) throw new Error(`rocketbox-threejs: the avatar has no ${name} bone`);
   const holder = new Object3D();
   holder.name = `${hand} hand prop`;

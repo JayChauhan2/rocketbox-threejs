@@ -135,6 +135,16 @@ describe('scaleRootMotion', () => {
     expect(scaleRootMotion(clip, 1)).toBe(clip);
   });
 
+  it('leaves a position track on the scene root alone when scaling the pelvis', () => {
+    const clip = walk();
+    const root = new VectorKeyframeTrack('.position', [0, 1], [0, 0, 0, 2, 0, 0]);
+    clip.tracks.unshift(root);
+
+    const half = scaleRootMotion(clip, 0.5);
+    expect(half.tracks[0]).toBe(root);
+    expect(half.tracks[1]?.values[1]).toBeCloseTo(0.45);
+  });
+
   it('copies only the pelvis values: every other track and all key times are shared', () => {
     const clip = walk();
     clip.tracks.push(new VectorKeyframeTrack('Bip01_L_Thigh.position', [0, 1], [0, 0.1, 0, 0, 0.1, 0]));
@@ -198,6 +208,24 @@ describe('ClipSet', () => {
     expect(set.info('walk')?.rootMotion).toBe('xy');
   });
 
+  it('gets the rest pelvis height from the rig when extras are absent', () => {
+    const { root } = leg(0.92);
+    const set = clipSetFromGltf({ scene: root, animations: [walk()] });
+    expect(set.restPelvisHeight).toBeCloseTo(0.92);
+    expect(set.skeleton).toBeNull();
+  });
+
+  it.each([0.996, 1.004, 0.994, 1.006])('snaps the scale to 1 only within half a percent (%s)', (ratio) => {
+    const set = clipSetFromGltf(gltf());
+    const avatar = leg(0.92, 1, ratio);
+    skin(avatar.root, avatar.bones);
+    const inside = Math.abs(ratio - 1) < 0.005;
+    expect(set.scaleFor(avatar.root)).toBeCloseTo(inside ? 1 : ratio, 6);
+    const fitted = set.clipFor('walk', avatar.root);
+    if (inside) expect(fitted).toBe(set.get('walk'));
+    else expect(fitted).not.toBe(set.get('walk'));
+  });
+
   it('plays as stored on the same body and scales the pelvis for a smaller one', () => {
     const set = clipSetFromGltf(gltf());
     const adult = leg(0.92);
@@ -258,6 +286,17 @@ describe('ClipSet', () => {
 });
 
 describe('clipSkeletonFor', () => {
+  it.each(['female', 'male'] as const)('matches the %s rig only within 0.5 percent', (skeleton) => {
+    const probe = leg(0.92);
+    skin(probe.root, probe.bones);
+    const k = CLIP_RIG_LEG_LENGTHS[skeleton] / (restMeasures(probe.root)?.legLength ?? 1);
+    for (const relative of [0.9951, 1.0049, 0.9949, 1.0051]) {
+      const candidate = leg(0.92, 1, k * relative);
+      skin(candidate.root, candidate.bones);
+      expect(clipSkeletonFor(candidate.root)).toBe(Math.abs(relative - 1) < 0.005 ? skeleton : null);
+    }
+  });
+
   it('matches a rig by leg length, and gives up on other bodies', () => {
     const probe = leg(0.92);
     skin(probe.root, probe.bones);
@@ -500,6 +539,21 @@ describe('loadClipSet', () => {
   const failing = (cause: Error) => ({ loadAsync: vi.fn().mockRejectedValue(cause) }) as unknown as GLTFLoader;
 
   const result = () => ({ scene: new Group(), animations: [new AnimationClip('walk', 1, [])] });
+
+  it('uses the supplied loader rather than the default one', async () => {
+    const custom = { loadAsync: vi.fn().mockImplementation(async () => result()) } as unknown as GLTFLoader;
+    const shared = vi.spyOn(defaultAvatarLoader(), 'loadAsync').mockRejectedValue(new Error('default loader used'));
+    const path = 'supplied-loader-fixture.glb';
+    try {
+      expect((await loadClipSet(path, { loader: custom })).names).toEqual(['walk']);
+      expect(custom.loadAsync).toHaveBeenCalledOnce();
+      expect(shared).not.toHaveBeenCalled();
+    } finally {
+      shared.mockRestore();
+      clearClipSetCache(path, { loader: custom });
+      clearClipSetCache(path);
+    }
+  });
 
   it('reuses a concurrent and completed load, but not across loaders or URLs', async () => {
     const loadAsync = vi.fn().mockImplementation(async () => result());

@@ -1,6 +1,6 @@
 # Plain HTML
 
-One `index.html`, no build step and no loader library: three.js from a CDN (pinned to 0.187.0 through an import map), `GLTFLoader` with `MeshoptDecoder`, one avatar, and two sliders that move its face shapes (`AK_25_JawOpen`, `AK_44_MouthSmileLeft` / `AK_45_MouthSmileRight`), plus a blink every few seconds.
+One `index.html`, no build step and no loader library: three.js from a CDN (pinned to 0.188.0 through an import map), `GLTFLoader` with `MeshoptDecoder`, one avatar, and two sliders that move its face shapes (`AK_25_JawOpen`, `AK_44_MouthSmileLeft` / `AK_45_MouthSmileRight`), plus a blink every few seconds.
 
 ![Screenshot](screenshot.jpg)
 

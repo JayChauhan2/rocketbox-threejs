@@ -10,6 +10,7 @@ import {
   QuaternionKeyframeTrack,
   Raycaster,
   type SkinnedMesh,
+  type Sphere,
   Vector3,
   VectorKeyframeTrack,
 } from 'three';
@@ -53,6 +54,13 @@ function sideFrustum(avatar: Avatar): Frustum {
   return new Frustum().setFromProjectionMatrix(
     new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
   );
+}
+
+/** The sphere the animator keeps on a mesh. It is null until one is set, so a test that reads it says so. */
+function sphereOf(mesh: SkinnedMesh | undefined): Sphere {
+  const sphere = mesh?.boundingSphere;
+  if (!sphere) throw new Error('no bounding sphere');
+  return sphere;
 }
 
 /** What the renderer asks for every mesh it is about to draw. */
@@ -117,8 +125,7 @@ describe('AvatarAnimator bounds', () => {
       animator.update(0);
       pose(avatar);
       for (const mesh of avatar.skinnedMeshes) {
-        const sphere = mesh.boundingSphere;
-        expect(sphere).not.toBeNull();
+        const sphere = sphereOf(mesh);
         for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) {
           mesh.getVertexPosition(i, vertex);
           worst = Math.max(worst, vertex.distanceTo(sphere.center) / sphere.radius);
@@ -196,9 +203,10 @@ describe('AvatarAnimator bounds', () => {
       animator.update(0);
       pose(avatar);
       for (const mesh of avatar.skinnedMeshes) {
+        const sphere = sphereOf(mesh);
         for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) {
           mesh.getVertexPosition(i, vertex);
-          worst = Math.max(worst, vertex.distanceTo(mesh.boundingSphere.center) / mesh.boundingSphere.radius);
+          worst = Math.max(worst, vertex.distanceTo(sphere.center) / sphere.radius);
         }
       }
     }
@@ -237,7 +245,7 @@ describe('AvatarAnimator bounds', () => {
     const [copied] = copy.skinnedMeshes;
     // in the world: the meshes hang under Bip01, so their own space is scaled with it
     const worldRadius = (m: SkinnedMesh | undefined) =>
-      m ? m.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() : NaN;
+      m ? sphereOf(m).radius * m.matrixWorld.getMaxScaleOnAxis() : NaN;
     expect(worldRadius(copied)).toBeCloseTo(worldRadius(mesh) * 3, 5);
   });
 
@@ -251,9 +259,9 @@ describe('AvatarAnimator bounds', () => {
     first.update(1);
     const [mesh] = avatar.skinnedMeshes;
     const [copied] = copy.skinnedMeshes;
-    expect(copied?.boundingSphere).not.toBe(mesh?.boundingSphere);
-    expect(copied?.boundingSphere.radius).toBeCloseTo(mesh?.boundingSphere.radius ?? NaN, 6);
-    expect(copied?.boundingSphere.center.distanceTo(mesh?.boundingSphere.center ?? new Vector3())).toBeGreaterThan(2);
+    expect(sphereOf(copied)).not.toBe(sphereOf(mesh));
+    expect(sphereOf(copied).radius).toBeCloseTo(sphereOf(mesh).radius, 6);
+    expect(sphereOf(copied).center.distanceTo(sphereOf(mesh).center)).toBeGreaterThan(2);
     expect(drawn(copy, sideFrustum(copy))).toEqual([true, true]);
   });
 
@@ -262,7 +270,7 @@ describe('AvatarAnimator bounds', () => {
     async (where) => {
       const control = await loadFixture();
       new AvatarAnimator(control);
-      const radii = control.skinnedMeshes.map((mesh) => mesh.boundingSphere.radius);
+      const radii = control.skinnedMeshes.map((mesh) => sphereOf(mesh).radius);
       expect(radii.every((radius) => radius > 0)).toBe(true);
 
       const avatar = await loadFixture();
@@ -285,7 +293,7 @@ describe('AvatarAnimator bounds', () => {
       animator.update(0.016);
       for (const radiiOf of [avatar, copy]) {
         radiiOf.skinnedMeshes.forEach((mesh, index) => {
-          expect(mesh.boundingSphere.radius).toBeCloseTo(radii[index] ?? NaN, 6);
+          expect(sphereOf(mesh).radius).toBeCloseTo(radii[index] ?? NaN, 6);
         });
       }
     },
@@ -294,7 +302,7 @@ describe('AvatarAnimator bounds', () => {
   it('an avatar growing back one axis at a time keeps the full radii', async () => {
     const control = await loadFixture();
     new AvatarAnimator(control);
-    const radii = control.skinnedMeshes.map((mesh) => mesh.boundingSphere.radius);
+    const radii = control.skinnedMeshes.map((mesh) => sphereOf(mesh).radius);
 
     const avatar = await loadFixture();
     avatar.scene.scale.set(1, 0, 1);
@@ -306,7 +314,7 @@ describe('AvatarAnimator bounds', () => {
       animator.update(1 / 60);
     }
     avatar.skinnedMeshes.forEach((mesh, index) => {
-      expect(mesh.boundingSphere.radius).toBeCloseTo(radii[index] ?? NaN, 6);
+      expect(sphereOf(mesh).radius).toBeCloseTo(radii[index] ?? NaN, 6);
     });
   });
 

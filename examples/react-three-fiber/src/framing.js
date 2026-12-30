@@ -37,6 +37,20 @@ export function cameraPositionForAspect(aspect) {
   return CAMERA_TARGET.map((value, i) => value + offset[i] * scale);
 }
 
+/**
+ * Where the clip sets are: the animations/ folder beside the avatar files,
+ * as in a release and on the project site. `base` is the avatars' base URL
+ * (it may be relative to the page, and may end in a query string, which is
+ * kept); `pageUrl` is the page's own address.
+ */
+export function animationsBase(base, pageUrl) {
+  const queryAt = base.indexOf('?');
+  const path = queryAt === -1 ? base : base.slice(0, queryAt);
+  const query = queryAt === -1 ? '' : base.slice(queryAt);
+  const folder = path.endsWith('/') ? path : `${path}/`;
+  return new URL('animations/', new URL(folder, pageUrl)).href + query;
+}
+
 /** The ?base= value that loads the avatars from the project site. */
 export const BASE_HINT = '?base=https://ch-bas.github.io/rocketbox-threejs/';
 

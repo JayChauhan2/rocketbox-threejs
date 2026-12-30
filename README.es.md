@@ -156,7 +156,7 @@ Los archivos FBX fuente de estos clips ocupan 133.8 MB, así que los archivos gl
 
 ## Inicio rápido
 
-En [`examples/`](examples/) tienes ejemplos ejecutables para copiar: un único archivo HTML sin paso de build, el cargador con Vite (una multitud con dos niveles de detalle), React Three Fiber, seguimiento facial con MediaPipe y una tabla de avatares hecha con FrontFamily junto a un visor de three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). También puedes [probarlos en vivo en el sitio de demostración](https://ch-bas.github.io/rocketbox-threejs/#examples).
+En [`examples/`](examples/) tienes ejemplos ejecutables para copiar: un único archivo HTML sin paso de build, el cargador desde una CDN mediante un import map (también sin paso de build), el cargador con Vite (una multitud con dos niveles de detalle), React Three Fiber, seguimiento facial con MediaPipe y una tabla de avatares hecha con FrontFamily junto a un visor de three.js ([`examples/react-avatar-table/`](examples/react-avatar-table/)). También puedes [probarlos en vivo en el sitio de demostración](https://ch-bas.github.io/rocketbox-threejs/#examples).
 
 Instala el cargador desde npm; three.js es una dependencia peer. El paquete es solo ESM (no hay compilación CommonJS): cárgalo con `import`, o con `require()` en Node 22.12+ y 20.19+; en versiones anteriores usa `await import('rocketbox-threejs')`:
 
@@ -450,7 +450,7 @@ pipeline/   descarga (download.mjs), conversión con Blender (convert.py),
             convert-anim.py, build-anims.mjs)
 src/        el cargador rocketbox-threejs: lib/ (código fuente), test/ (Vitest)
 demo/       una página Vite para explorar los avatares convertidos
-examples/   ejemplos ejecutables: HTML simple, Vite, React Three Fiber, seguimiento facial, tabla de avatares
+examples/   ejemplos ejecutables: HTML simple, cargador desde una CDN, Vite, React Three Fiber, seguimiento facial, tabla de avatares
 docs/       informes de cada fase, el catálogo de upstream, la referencia de la API
 cache/      fuentes descargadas (no se suben al repositorio)
 out/        salida del build: archivos .glb, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ Los informes de errores, los problemas con avatares y las pull requests son bien
 
 ## Privacidad
 
-La página de demo cuenta las visitas con [GoatCounter](https://www.goatcounter.com/): sin cookies y sin datos personales. Registra qué páginas y avatares se ven, en qué nivel, y qué controles se usan (Talk, Copy, iluminación, filtros, controles faciales por nombre de forma). El texto escrito en el cuadro de búsqueda nunca se envía. La biblioteca del cargador y los archivos `.glb` no contienen ningún tipo de seguimiento.
+La página de demo cuenta las visitas con [GoatCounter](https://www.goatcounter.com/): sin cookies y sin datos personales. Registra qué páginas y avatares se ven, en qué nivel, y qué controles se usan (Talk, Copy, iluminación, filtros, controles faciales por nombre de forma). El texto escrito en el cuadro de búsqueda nunca se envía. El interruptor Don't count me del pie de página activa el indicador `skipgc` de GoatCounter en este navegador, de modo que el navegador no envía ninguna solicitud de conteo. La biblioteca del cargador y los archivos `.glb` no contienen ningún tipo de seguimiento.
 
 ## Créditos y licencia
 

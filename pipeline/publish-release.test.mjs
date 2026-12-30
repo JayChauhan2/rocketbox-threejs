@@ -58,6 +58,9 @@ function fixture(t, { index = {}, report = {}, changelogLink = true, libVersion 
   const unreleased = unreleasedFrom ? '## [Unreleased]\n\n' : '';
   const unreleasedLink = unreleasedFrom ? `[Unreleased]: https://example.invalid/compare/v${unreleasedFrom}...HEAD\n` : '';
   writeFileSync(join(root, 'CHANGELOG.md'), `# Changelog\n\n${unreleased}## [${VERSION}] - 2026-01-01\n\n- A fixture.\n${link}${unreleasedLink}`);
+  // The catalogue the release is compared with: the one avatar of the fixture.
+  mkdirSync(join(root, 'pipeline'));
+  writeFileSync(join(root, 'pipeline', 'avatars.json'), JSON.stringify({ avatars: [{ id: 'Female_Adult_01' }] }));
   writeFileSync(join(root, '.gitignore'), 'out/\n');
 
   const archive = (part, entries) => {

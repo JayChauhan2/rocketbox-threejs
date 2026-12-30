@@ -1,6 +1,6 @@
 {
   "name": "rocketbox-threejs",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Load the Microsoft Rocketbox avatars in three.js: skeleton, face shapes, shared animations and detail levels",
   "keywords": [
     "threejs",
@@ -50,6 +50,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:min": "vitest run --config vitest.min.config.mjs",
     "prepack": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && npm run build"
   },
@@ -63,8 +64,9 @@
     }
   },
   "devDependencies": {
-    "@types/three": "0.187.0",
-    "three": "0.187.0",
+    "@types/three": "0.188.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "three": "0.188.0",
     "three-min": "npm:three@0.160.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

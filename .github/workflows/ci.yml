@@ -35,8 +35,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck --workspace rocketbox-threejs
 
-      - name: Test
-        run: npm run test --workspace rocketbox-threejs
+      - name: Test and report coverage
+        run: npm run test:coverage --workspace rocketbox-threejs
 
       # The same tests on the lowest three the package's peer range allows.
       - name: Test on the lowest supported three

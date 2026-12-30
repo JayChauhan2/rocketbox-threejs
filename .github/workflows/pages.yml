@@ -5,6 +5,9 @@ name: Pages
 # (Blender) and published with scripts/publish-release.sh. After publishing a
 # release, run this workflow by hand (Actions > Pages > Run workflow), since a
 # release event runs on the tag, which the github-pages environment refuses.
+# While package.json is ahead of the latest release (a release pull request
+# is merged, the release is not published yet), a run deploys nothing: the
+# new site would run on the previous release's files.
 on:
   push:
     branches: [main]
@@ -48,6 +51,13 @@ jobs:
       deploy: ${{ steps.check.outputs.deploy }}
       tag: ${{ steps.check.outputs.tag }}
     steps:
+      # package.json alone: the version this commit's site is written for.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+
       - name: Find the latest release and its assets
         id: check
         env:
@@ -69,6 +79,17 @@ jobs:
             exit 0
           fi
           echo "Latest release: $tag"
+
+          # Between the merge of a release pull request and the release itself,
+          # this commit is ahead of the latest release. The site waits for the
+          # release; the run after publishing it deploys both together.
+          version=$(jq -r .version package.json)
+          newest=$(printf '%s\n' "${tag#v}" "$version" | sort -V | tail -n 1)
+          if [[ "$version" != "${tag#v}" && "$newest" == "$version" ]]; then
+            echo "::notice::package.json says $version, the latest release is $tag: nothing deployed. Publish v$version (scripts/publish-release.sh), then run this workflow by hand."
+            echo "Not deployed: package.json says $version, the latest release is $tag. Publish v$version, then run this workflow by hand." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           missing=()
@@ -184,7 +205,7 @@ jobs:
 
       # The examples, live under examples/<name>/. They load the site's own
       # files: the .glb files, thumbs/ and animations/ at the site root. The
-      # two plain HTML examples get a site-root default only in the Pages
+      # three plain HTML examples get a site-root default only in the Pages
       # copies; the Vite ones are built with VITE_AVATAR_BASE.
       # Their package.json names the published rocketbox-threejs; --mode source
       # (their vite.config.js) builds them on this commit's src/lib/ instead.
@@ -192,7 +213,7 @@ jobs:
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
-          for name in plain-html face-tracking; do
+          for name in plain-html cdn-library face-tracking; do
             mkdir -p "dist/examples/$name"
             cp -R "examples/$name/." "dist/examples/$name/"
           done

@@ -83,7 +83,7 @@ test('the package entry resolves through default, so require() finds it too', ()
 test('the command runs when started through a symlinked path', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'linked-scripts-'));
   try {
-    symlinkSync(path.dirname(fileURLToPath(import.meta.url)), path.join(dir, 'scripts'), 'dir');
+    symlinkSync(path.dirname(fileURLToPath(import.meta.url)), path.join(dir, 'scripts'), process.platform === 'win32' ? 'junction' : 'dir');
     const res = spawnSync(process.execPath, [path.join(dir, 'scripts', 'check-package.mjs'), '--no-such-option'], { encoding: 'utf8' });
     assert.equal(res.status, 2, 'a silent exit 0 would mean nothing was checked');
     assert.match(res.stderr, /unknown option: --no-such-option/);

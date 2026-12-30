@@ -99,7 +99,7 @@ test('the command runs when started through a symlinked path', (t) => {
   // that copies the pipeline there starts it through one.
   const root = mkdtempSync(join(tmpdir(), 'rocketbox-package-link-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  symlinkSync(dirname(fileURLToPath(import.meta.url)), join(root, 'pipeline'), 'dir');
+  symlinkSync(dirname(fileURLToPath(import.meta.url)), join(root, 'pipeline'), process.platform === 'win32' ? 'junction' : 'dir');
   const res = spawnSync(process.execPath, [join(root, 'pipeline', 'package.mjs'), '--no-such-option'], { encoding: 'utf8' });
   assert.notEqual(res.status, 0, 'a silent exit 0 would mean nothing was packaged');
   assert.match(res.stderr, /unknown argument --no-such-option/);
@@ -179,7 +179,7 @@ test('--out out, --out . and --out .. are refused and lose nothing', (t) => {
     assert.match(res.stderr, message, out);
   }
   // A symlink to out/ is out/, whatever its own name says.
-  symlinkSync(join(root, 'out'), join(root, 'link'), 'dir');
+  symlinkSync(join(root, 'out'), join(root, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
   const linked = run('--out', 'link');
   assert.equal(linked.status, 1, linked.stdout);
   assert.match(linked.stderr, /is out\/ or a parent of it/);

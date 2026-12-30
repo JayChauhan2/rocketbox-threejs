@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { picture } from './picture.js';
+import { announce } from './avatars.js';
 import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, STEP_BURST_DELAY_MS, STEP_LOAD_DELAY_MS, TALK_SEQUENCE, createLatestScheduler, animParams, copyFallbackHint, faceWeights, fmtCount, groupMorphs, loadingFraction, lodNote, lodSummary, morphLabel, snippet, threeSnippet } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -146,7 +147,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
 
   // ---------- state ----------
 
-  let current = null; // { avatar, record, lod }
+  let current = null; // { avatar, record, lod }, with the clips' parts once they are in
+  let wanted = null; // { record, lod } last asked for
+  // The record the clip and its switches belong to: the last one on screen
+  // whose clips started (or failed). It keeps them when it loads again, at
+  // another level or after a step to an avatar that never played.
+  let animFor = null;
   let refreshSnippet = () => {}; // rewrites the code box for the avatar shown
   let loadToken = 0;
   const scheduleLoad = createLatestScheduler(STEP_LOAD_DELAY_MS);
@@ -305,10 +311,14 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   // avatar gets the set made on its own skeleton; children and anything else
   // get the set of their gender, with the pelvis track scaled to the body.
   const clipSets = new Map(); // skeleton -> Promise<ClipSet>
+  const loadedSets = new Map(); // skeleton -> ClipSet, once it is in
   const clipSet = (skeleton) => {
     if (!clipSets.has(skeleton)) {
       const p = loadClipSet(clipSetUrl(skeleton, './animations/'));
-      p.catch(() => clipSets.delete(skeleton)); // so the next avatar retries
+      p.then(
+        (set) => loadedSets.set(skeleton, set),
+        () => clipSets.delete(skeleton), // so the next avatar retries
+      );
       clipSets.set(skeleton, p);
     }
     return clipSets.get(skeleton);
@@ -443,26 +453,73 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     refreshSnippet();
   }
 
-  /** Sets up the clips for a freshly loaded avatar. */
-  async function attachAnimator(record, avatar, keepClip) {
-    const own = clipSkeletonFor(avatar);
-    const skeleton = own ?? (record.gender === 'male' ? 'male' : 'female');
-    const set = await clipSet(skeleton);
-    const animator = new AvatarAnimator(avatar, { fade: anim.fade });
-    // this load's URL: a clip and the in-place switch when it names them
-    const asked = animParams(loadParams);
-    if (asked.anim !== null) anim.clip = asked.anim;
-    else if (!keepClip) anim.clip = 'idle';
-    if (asked.inPlace !== null) {
-      anim.inPlace = asked.inPlace;
-      $('anim-inplace').setAttribute('aria-pressed', String(anim.inPlace));
-    }
-    if (!set.get(anim.clip)) anim.clip = 'idle';
-    const info = set.info(anim.clip);
-    anim.category = info?.category ?? 'idle';
-    anim.loop = info?.loop ?? true;
+  /**
+   * The Animation card while the avatar on screen waits for its clip set:
+   * the card says so, and its chips and switches (the last avatar's) are put
+   * away until the set is in, so nothing can be picked that the set would
+   * then overrule.
+   */
+  function setClipsLoading(on) {
+    for (const el of [$('anim-cats'), $('anim-clips'), $('anim-card').querySelector('.anim-controls')]) el.hidden = on;
+    if (on) $('anim-note').textContent = 'Loading animations…';
+  }
+
+  /**
+   * Starts the clips on the avatar on screen, once its set is in. `asked` is
+   * what that load's URL named (`animParams`); `keepClip` keeps the clip the
+   * visitor was on (this avatar's own, see `animFor`). Called only for the
+   * avatar that is shown: a load that is dropped leaves `anim` and the
+   * buttons as they were.
+   */
+  function startClips(set, skeleton, ownSkeleton, keepClip, asked) {
+    let clip = asked.anim ?? (keepClip ? anim.clip : 'idle');
+    if (!set.get(clip)) clip = 'idle';
+    const info = set.info(clip);
+    // the same clip at another level keeps Loop as the visitor left it
+    const sameClip = keepClip && asked.anim === null && clip === anim.clip;
+    Object.assign(anim, {
+      clip,
+      category: info?.category ?? 'idle',
+      loop: asked.loop ?? (sameClip ? anim.loop : (info?.loop ?? true)),
+      inPlace: asked.inPlace ?? anim.inPlace,
+    });
     $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
-    return { animator, set, skeleton, ownSkeleton: own !== null };
+    $('anim-inplace').setAttribute('aria-pressed', String(anim.inPlace));
+    const animator = new AvatarAnimator(current.avatar, { fade: anim.fade });
+    delete current.clipsWait;
+    animFor = current.record;
+    Object.assign(current, { animator, set, skeleton, ownSkeleton });
+    refreshSnippet();
+    $('anim-error').hidden = true;
+    $('anim-card').hidden = false;
+    setClipsLoading(false);
+    buildAnimPanel(set);
+    // an earlier URL's freeze ends with a load that asks for none
+    if (asked.animTime === null && anim.pausedByUrl) setPaused(false);
+    playClip({ fade: 0 });
+    if (asked.animTime !== null) {
+      // screenshots: one frozen frame, the Pause button pressed with it
+      animator.mixer.setTime(asked.animTime);
+      setPaused(true, true);
+    } else if (reducedMotion.matches && !anim.startedByHand) {
+      // reduced motion: open on a posed frame, the Pause button pressed with it
+      animator.mixer.update(0);
+      setPaused(true);
+    }
+  }
+
+  /**
+   * Marks the page ready for the avatar (the checks and screenshots wait on
+   * it): two frames on, when it is still the one asked for and on screen, and
+   * its clips are in or have failed.
+   */
+  function markReady(avatar) {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (current?.avatar !== avatar || current.clipsWait) return;
+        if (wanted?.record === current.record && wanted.lod === current.lod) document.body.dataset.ready = current.record.id;
+      }),
+    );
   }
 
   // ---------- panel ----------
@@ -636,23 +693,30 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     setLoading(0);
     const t0 = performance.now();
     const size = record.report.lods[lod].bytes;
+    const query = loadParams;
+    const loading = loadAvatar(
+      { id: record.id, lod, baseUrl: './' },
+      {
+        castShadow: true,
+        receiveShadow: true,
+        signal: controller.signal,
+        onProgress: (e) => {
+          if (token === loadToken) setLoading(loadingFraction(e, size));
+        },
+      },
+    );
+    // The clip set downloads beside the avatar, not after it. The record's
+    // gender names the likely set; the skeleton decides once the avatar is in.
+    const guess = record.gender === 'male' ? 'male' : 'female';
+    const guessed = clipSet(guess);
     let avatar;
     try {
-      avatar = await loadAvatar(
-        { id: record.id, lod, baseUrl: './' },
-        {
-          castShadow: true,
-          receiveShadow: true,
-          signal: controller.signal,
-          onProgress: (e) => {
-            if (token === loadToken) setLoading(loadingFraction(e, size));
-          },
-        },
-      );
+      avatar = await loading;
     } catch (err) {
       if (token !== loadToken || controller.signal.aborted) return;
       setLoading(null);
       clearAvatar();
+      animFor = null;
       $('stats').replaceChildren();
       $('anim-card').hidden = true;
       $('face-card').hidden = true;
@@ -677,6 +741,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     }
     // A level change on the same avatar keeps the camera where it is.
     const sameAvatar = current?.record === record;
+    const keepClip = animFor === record;
     avatar.scene.traverse((o) => {
       if (!o.isMesh || !o.material.transparent) return;
       // Hair cards and lashes (alpha blend; GLTFLoader leaves depthWrite off):
@@ -684,45 +749,48 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       o.material.alphaTest = 0.02;
       o.renderOrder = 1;
     });
-    let clips = null;
-    try {
-      clips = await attachAnimator(record, avatar, sameAvatar);
-    } catch (err) {
-      console.error('animations:', err);
-    }
-    if (token !== loadToken || controller.signal.aborted) {
-      clips?.animator.dispose();
-      avatar.dispose();
-      return;
-    }
+    const own = clipSkeletonFor(avatar);
+    const skeleton = own ?? guess;
+    const asked = animParams(query);
     clearAvatar();
     scene.add(avatar.scene);
-    current = { avatar, record, lod, ...clips };
+    current = { avatar, record, lod };
     refreshSnippet();
     $('talk').disabled = false;
-    $('anim-error').hidden = !!clips;
-    $('anim-card').hidden = !clips;
-    if (clips) {
-      buildAnimPanel(clips.set);
-      const { animTime } = animParams(loadParams);
-      // an earlier URL's freeze ends with a load that asks for none
-      if (animTime === null && anim.pausedByUrl) setPaused(false);
-      await playClip({ fade: 0 });
-      if (animTime !== null) {
-        // screenshots: one frozen frame, the Pause button pressed with it
-        clips.animator.mixer.setTime(animTime);
-        setPaused(true, true);
-      } else if (reducedMotion.matches && !anim.startedByHand) {
-        // reduced motion: open on a posed frame, the Pause button pressed with it
-        clips.animator.mixer.update(0);
-        setPaused(true);
-      }
+    const set = loadedSets.get(skeleton);
+    if (set) startClips(set, skeleton, own !== null, keepClip, asked);
+    else {
+      // The avatar shows now, in its rest pose: its clips start when the set
+      // arrives, and a set that is slow or fails never holds the avatar back.
+      current.clipsWait = true;
+      $('anim-card').hidden = false;
+      setClipsLoading(true);
+      (skeleton === guess ? guessed : clipSet(skeleton)).then(
+        (loaded) => {
+          if (current?.avatar !== avatar) return;
+          startClips(loaded, skeleton, own !== null, keepClip, asked);
+          markReady(avatar);
+        },
+        (err) => {
+          console.error('animations:', err);
+          if (current?.avatar !== avatar) return;
+          delete current.clipsWait;
+          animFor = record;
+          $('anim-error').hidden = false;
+          $('anim-card').hidden = true;
+          markReady(avatar);
+        },
+      );
     }
     morphNames = [...avatar.morphs.keys()];
     if (!sameAvatar) frame(avatar.scene);
     buildSliders();
     applyWeights();
     face = new FaceExpression(avatar);
+    // this load's URL: a named expression, now that its avatar is the one on
+    // screen (a load that is dropped must leave the menu as it was)
+    const expression = loadParams.get('expression');
+    if (expression !== 'neutral' && Object.hasOwn(EXPRESSIONS, expression)) $('expression').value = expression;
     const picked = $('expression').value;
     if (picked !== 'neutral' && picked !== 'custom') setExpression(picked, 0);
     if (talking) setTalking(true);
@@ -732,11 +800,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     $('picture').disabled = interrupted;
     $('copy-link').disabled = false;
     setLoading(null);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (token === loadToken) document.body.dataset.ready = record.id;
-      }),
-    );
+    markReady(avatar);
   }
 
   const dialog = $('picture-options');
@@ -934,9 +998,13 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     if (['face', 'side', 'back'].includes(view)) query.set('view', view);
     if (current.animator?.current) {
       query.set('anim', anim.clip);
+      // only when switched away from the clip's own default
+      if (anim.loop !== (current.set.info(anim.clip)?.loop ?? true)) query.set('loop', String(anim.loop));
       query.set('inplace', String(anim.inPlace));
       if (anim.paused) query.set('animTime', short(current.animator.current.time));
     }
+    const expression = $('expression').value;
+    if (expression !== 'neutral' && expression !== 'custom') query.set('expression', expression);
     for (const name of morphNames) {
       const weight = short(weights.get(name) ?? 0);
       if (weight !== '0') query.set(name, weight);
@@ -962,6 +1030,8 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       await navigator.clipboard.writeText(url);
       if (token !== loadToken) return;
       $('copy-link').textContent = 'Copied';
+      // the label of a focused button is not read again when it changes
+      announce($('announce'), 'Link copied');
       linkTimer = setTimeout(resetLink, COPY_RESET_MS);
     } catch {
       if (token !== loadToken) return;
@@ -984,28 +1054,65 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     try {
       await navigator.clipboard.writeText(text);
       button.textContent = 'Copied';
+      announce($('announce'), 'Code copied');
     } catch {
       const range = document.createRange();
       range.selectNodeContents($('snippet'));
       getSelection().removeAllRanges();
       getSelection().addRange(range);
       button.textContent = copyFallbackHint(navigator);
+      announce($('announce'), `Code selected. ${button.textContent} to copy it`);
       resetMs = COPY_FALLBACK_RESET_MS;
     }
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => (button.textContent = 'Copy'), resetMs);
   });
-  // Keyboard: arrows step through avatars when the canvas has focus.
+  // What a drag or the wheel does, in steps, for the keys below: the camera
+  // goes round the target by `turn` and `tilt` (radians) and its distance is
+  // multiplied by `zoom`, within the limits the controls keep.
+  function orbitBy(turn, tilt, zoom) {
+    const offset = camera.position.clone().sub(controls.target);
+    const round = new THREE.Spherical().setFromVector3(offset);
+    round.theta += turn;
+    round.phi = Math.min(controls.maxPolarAngle, Math.max(controls.minPolarAngle, round.phi + tilt));
+    round.makeSafe();
+    round.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, round.radius * zoom));
+    camera.position.copy(controls.target).add(offset.setFromSpherical(round));
+    controls.update();
+    requestRender();
+  }
+  const VIEW_STEP = Math.PI / 12;
+  const ZOOM_STEP = 1.2;
+  const VIEW_KEYS = {
+    a: [-VIEW_STEP, 0, 1],
+    d: [VIEW_STEP, 0, 1],
+    w: [0, -VIEW_STEP, 1],
+    s: [0, VIEW_STEP, 1],
+    '+': [0, 0, 1 / ZOOM_STEP],
+    '=': [0, 0, 1 / ZOOM_STEP],
+    '-': [0, 0, ZOOM_STEP],
+  };
+  // Keyboard, when the canvas has focus: the arrows step through avatars,
+  // W A S D turn the view, plus and minus zoom.
   canvas.tabIndex = 0;
   canvas.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // Plus is Shift and = on many keyboards: the one shifted key taken here.
+    if (e.shiftKey && key !== '+') return;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
       e.preventDefault();
       // A held arrow steps once; the repeats would queue downloads.
       if (e.repeat) return;
-      navigate($(e.key === 'ArrowLeft' ? 'prev' : 'next').getAttribute('href'));
+      navigate($(key === 'ArrowLeft' ? 'prev' : 'next').getAttribute('href'));
+    } else if (Object.hasOwn(VIEW_KEYS, key)) {
+      e.preventDefault();
+      orbitBy(...VIEW_KEYS[key]);
     }
   });
+
+  // The controls are wired: the panel and Previous/Next show from here on (style.css).
+  $('viewer').classList.add('viewer-on');
 
   // For the headless leak check and screenshots.
   window.rocketboxDemo = {
@@ -1013,7 +1120,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     current: () => (current ? { id: current.record.id, lod: current.lod } : null),
     animation: () =>
       current?.animator?.current
-        ? { clip: anim.clip, skeleton: current.skeleton, time: current.animator.current.time, scale: current.set.scaleFor(current.avatar) }
+        ? { clip: anim.clip, loop: current.animator.current.loop !== THREE.LoopOnce, skeleton: current.skeleton, time: current.animator.current.time, scale: current.set.scaleFor(current.avatar) }
         : null,
     props: () => held.map(({ hand, grip }) => ({ hand, grip })),
     camera: () => camera.position.toArray(),
@@ -1023,6 +1130,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     /** Shows an avatar; `query` is that URL's search parameters (the page's own when left out). */
     async show(record, lod, query = new URLSearchParams(location.search)) {
       params = query;
+      wanted = { record, lod };
       active = true;
       resize();
       requestRender();
@@ -1035,9 +1143,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
         loadAbort?.abort();
         setLoading(null);
         $('error').hidden = true;
+        $('anim-error').hidden = !!current.animator || !!current.clipsWait;
+        $('anim-card').hidden = !current.animator && !current.clipsWait;
         $('picture').disabled = interrupted;
         $('copy-link').disabled = false;
-        document.body.dataset.ready = record.id;
+        // an avatar still waiting for its clips is ready when they are in
+        if (!current.clipsWait) document.body.dataset.ready = record.id;
         return;
       }
       // The heading, address and Previous/Next already moved; the download

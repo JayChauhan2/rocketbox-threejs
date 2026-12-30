@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { ANNOUNCE_DELAY_MS, announce } from './avatars.js';
 import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, STEP_BURST_DELAY_MS, STEP_LOAD_DELAY_MS, createLatestScheduler, animParams, copyFallbackHint, faceWeights, filterAvatars, groupMorphs, loadingFraction, lodNote, lodSummary, mergeAvatars, morphLabel, paramOff, pageMeta, resolveRequest, snippet, threeSnippet, viewFor } from './avatars.js';
 const catalog = [
   { id: 'Female_Adult_01', category: 'adults', gender: 'female', age: 'adult', profession: null },
@@ -196,8 +197,10 @@ test('animParams reads the animation switches of one URL', () => {
   for (const off of ['0', 'false', 'off', 'no', 'OFF', ' No ']) assert.equal(paramOff(off), true, off);
   for (const on of ['1', 'true', 'on', 'yes', '']) assert.equal(paramOff(on), false, on);
   const q = (s) => animParams(new URLSearchParams(s));
-  assert.deepEqual(q(''), { anim: null, inPlace: null, animTime: null });
-  assert.deepEqual(q('anim=walk&inplace=false&animTime=0.5'), { anim: 'walk', inPlace: false, animTime: 0.5 });
+  assert.deepEqual(q(''), { anim: null, loop: null, inPlace: null, animTime: null });
+  assert.deepEqual(q('anim=walk&loop=false&inplace=false&animTime=0.5'), { anim: 'walk', loop: false, inPlace: false, animTime: 0.5 });
+  assert.equal(q('loop=off').loop, false);
+  assert.equal(q('loop=true').loop, true);
   assert.equal(q('inplace=off').inPlace, false);
   assert.equal(q('inplace=1').inPlace, true);
   assert.equal(q('animTime=abc').animTime, null);
@@ -381,4 +384,52 @@ test('createLatestScheduler runs only the last job scheduled in a burst', async 
   });
   for (const [id, fn] of [...timers]) { timers.delete(id); fn(); }
   await assert.rejects(failing, /load failed/);
+});
+
+test('announce empties the live region, then fills it; a newer call replaces a waiting one', () => {
+  const timers = new Map();
+  let ids = 0;
+  const fake = {
+    setTimeout: (fn, ms) => {
+      timers.set(++ids, { fn, ms });
+      return ids;
+    },
+    clearTimeout: (id) => timers.delete(id),
+  };
+  const run = () => {
+    const due = [...timers.values()];
+    timers.clear();
+    for (const { fn } of due) fn();
+  };
+  const region = { textContent: '' };
+  announce(region, 'Link copied', fake);
+  assert.equal(region.textContent, '');
+  assert.deepEqual([...timers.values()].map((timer) => timer.ms), [ANNOUNCE_DELAY_MS]);
+  run();
+  assert.equal(region.textContent, 'Link copied');
+  // The same words again: the region changes twice, so they are read again.
+  announce(region, 'Link copied', fake);
+  assert.equal(region.textContent, '');
+  run();
+  assert.equal(region.textContent, 'Link copied');
+  // Two in a row: only the last is said. Another region keeps its own.
+  const other = { textContent: '' };
+  announce(region, 'Showing Female Adult 01', fake);
+  announce(other, 'Code copied', fake);
+  announce(region, 'Showing Male Adult 01', fake);
+  assert.equal(timers.size, 2);
+  run();
+  assert.equal(region.textContent, 'Showing Male Adult 01');
+  assert.equal(other.textContent, 'Code copied');
+});
+
+test('the page has one polite live region for announcements, out of sight', () => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  assert.equal(html.match(/id="announce"/g)?.length, 1);
+  assert.match(html, /<p class="visually-hidden" id="announce" role="status"><\/p>\n\s*<\/main>/);
+  // Clipped, not display: none, which would silence it.
+  const rule = readFileSync(new URL('./style.css', import.meta.url), 'utf8').match(/\.visually-hidden \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /position: absolute;/);
+  assert.match(rule, /clip-path: inset\(50%\);/);
+  assert.doesNotMatch(rule, /display: none|visibility: hidden/);
 });

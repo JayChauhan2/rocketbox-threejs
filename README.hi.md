@@ -156,7 +156,7 @@ Rocketbox के एनिमेशन दो skeletons पर बनाए ग�
 
 ## क्विक स्टार्ट
 
-कॉपी करने लायक चलने वाले उदाहरण [`examples/`](examples/) में हैं: बिना बिल्ड स्टेप वाली एक HTML फ़ाइल, Vite के साथ लोडर (डिटेल के दो लेवल वाली एक भीड़), React Three Fiber, MediaPipe फ़ेस ट्रैकिंग, और three.js व्यूअर के साथ FrontFamily से बनी अवतार टेबल ([`examples/react-avatar-table/`](examples/react-avatar-table/))। आप इन्हें [डेमो साइट पर लाइव आज़मा भी सकते हैं](https://ch-bas.github.io/rocketbox-threejs/#examples)।
+कॉपी करने लायक चलने वाले उदाहरण [`examples/`](examples/) में हैं: बिना बिल्ड स्टेप वाली एक HTML फ़ाइल, import map के ज़रिए CDN से लोडर (यह भी बिना बिल्ड स्टेप के), Vite के साथ लोडर (डिटेल के दो लेवल वाली एक भीड़), React Three Fiber, MediaPipe फ़ेस ट्रैकिंग, और three.js व्यूअर के साथ FrontFamily से बनी अवतार टेबल ([`examples/react-avatar-table/`](examples/react-avatar-table/))। आप इन्हें [डेमो साइट पर लाइव आज़मा भी सकते हैं](https://ch-bas.github.io/rocketbox-threejs/#examples)।
 
 लोडर को npm से इंस्टॉल करें; three.js एक peer dependency है। यह पैकेज केवल ESM है (कोई CommonJS build नहीं है): इसे `import` से लोड करें, या Node 22.12+ और 20.19+ पर `require()` से; पुराने वर्ज़न पर `await import('rocketbox-threejs')` इस्तेमाल करें:
 
@@ -450,7 +450,7 @@ pipeline/   डाउनलोड (download.mjs), Blender कन्वर्ज�
             convert-anim.py, build-anims.mjs)
 src/        rocketbox-threejs लोडर: lib/ (सोर्स), test/ (Vitest)
 demo/       कन्वर्ट किए गए अवतार ब्राउज़ करने के लिए एक Vite पेज
-examples/   चलने वाले उदाहरण: सादा HTML, Vite, React Three Fiber, फ़ेस ट्रैकिंग, अवतार टेबल
+examples/   चलने वाले उदाहरण: सादा HTML, CDN से लोडर, Vite, React Three Fiber, फ़ेस ट्रैकिंग, अवतार टेबल
 docs/       फ़ेज़ रिपोर्ट, upstream कैटलॉग, API रेफ़रेंस
 cache/      डाउनलोड किए गए सोर्स (कमिट नहीं होते)
 out/        बिल्ड आउटपुट: .glb फ़ाइलें, thumbs/, animations/, raw/, report.json,
@@ -476,7 +476,7 @@ out/        बिल्ड आउटपुट: .glb फ़ाइलें, thum
 
 ## गोपनीयता
 
-डेमो पेज [GoatCounter](https://www.goatcounter.com/) से विज़िट गिनता है: न कोई cookie, न कोई निजी डेटा। यह दर्ज करता है कि कौन-से पेज और अवतार देखे गए, किस लेवल पर, और कौन-से कंट्रोल इस्तेमाल हुए (Talk, Copy, लाइटिंग, फ़िल्टर, शेप के नाम के हिसाब से फ़ेस स्लाइडर)। सर्च बॉक्स में टाइप किया गया टेक्स्ट कभी नहीं भेजा जाता। लोडर लाइब्रेरी और `.glb` फ़ाइलों में कोई ट्रैकिंग नहीं है।
+डेमो पेज [GoatCounter](https://www.goatcounter.com/) से विज़िट गिनता है: न कोई cookie, न कोई निजी डेटा। यह दर्ज करता है कि कौन-से पेज और अवतार देखे गए, किस लेवल पर, और कौन-से कंट्रोल इस्तेमाल हुए (Talk, Copy, लाइटिंग, फ़िल्टर, शेप के नाम के हिसाब से फ़ेस स्लाइडर)। सर्च बॉक्स में टाइप किया गया टेक्स्ट कभी नहीं भेजा जाता। फ़ुटर का Don't count me स्विच इस ब्राउज़र में GoatCounter का `skipgc` फ़्लैग सेट करता है, जिससे यह ब्राउज़र गिनती का कोई अनुरोध नहीं भेजता। लोडर लाइब्रेरी और `.glb` फ़ाइलों में कोई ट्रैकिंग नहीं है।
 
 ## क्रेडिट और लाइसेंस
 
