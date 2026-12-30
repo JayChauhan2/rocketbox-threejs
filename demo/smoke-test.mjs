@@ -1098,6 +1098,47 @@ try {
     }
     check('each example is an h2 under the page title, with links named after it',
       named && await apage.locator('#examples').getByRole('heading', { level: 3 }).count() === 0, JSON.stringify({ titles, links }));
+
+    // The canvas takes focus and keys, and says so: its role, its label, and
+    // a way to turn and zoom the view without a pointer.
+    await apage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href, { waitUntil: 'load' });
+    await apage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+    const scene = apage.getByRole('application', { name: /^3D view of the avatar\./ });
+    check('the canvas is an application whose name gives its keys',
+      await scene.count() === 1 && /Left and Right arrows change the avatar, W A S D turn the view, plus and minus zoom/.test(await scene.getAttribute('aria-label') ?? ''));
+    if (await apage.locator('#rotate').getAttribute('aria-pressed') === 'true') await apage.locator('#rotate').click();
+    await apage.waitForTimeout(600); // a turn under way comes to rest
+    await apage.locator('#scene').focus();
+    // Where the camera is from the avatar: the angle round it, its height, its distance.
+    const eye = async () => {
+      const [x, y, z] = await apage.evaluate(() => window.rocketboxDemo.camera());
+      return { angle: Math.atan2(x, z), y, flat: Math.hypot(x, z) };
+    };
+    const press = async (key) => {
+      await apage.keyboard.press(key);
+      return eye();
+    };
+    const start = await eye();
+    const left = await press('a');
+    const centre = await press('d');
+    const up = await press('w');
+    const level = await press('s');
+    const near = await press('+');
+    const nearer = await press('=');
+    const far = await press('-');
+    const close = (a, b) => Math.abs(a - b) < 1e-3;
+    check('A and D turn the view round the avatar, and back',
+      close(left.angle, start.angle - Math.PI / 12) && close(left.y, start.y) && close(centre.angle, start.angle) && close(centre.flat, start.flat),
+      JSON.stringify({ start, left, centre }));
+    check('W and S tilt the view, and back', up.y > start.y + 0.05 && close(level.y, start.y) && close(level.angle, start.angle), JSON.stringify({ start, up, level }));
+    check('plus and minus zoom in and out', near.flat < start.flat * 0.9 && nearer.flat < near.flat * 0.9 && close(far.flat, near.flat), JSON.stringify({ start, near, nearer, far }));
+    for (let presses = 0; presses < 40; presses += 1) await apage.keyboard.press('+');
+    const nearest = await eye();
+    const pressedAgain = await press('+');
+    check('zooming by key stops at the nearest distance the controls allow',
+      nearest.flat > 0.2 && nearest.flat < near.flat && close(pressedAgain.flat, nearest.flat), JSON.stringify({ nearest, pressedAgain }));
+    check('the view keys leave the avatar and the page where they were',
+      await apage.evaluate(() => window.rocketboxDemo.current()?.id) === id && await apage.evaluate(() => document.activeElement?.id) === 'scene');
   } finally {
     await assistive.close();
   }

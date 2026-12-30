@@ -1014,15 +1014,47 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => (button.textContent = 'Copy'), resetMs);
   });
-  // Keyboard: arrows step through avatars when the canvas has focus.
+  // What a drag or the wheel does, in steps, for the keys below: the camera
+  // goes round the target by `turn` and `tilt` (radians) and its distance is
+  // multiplied by `zoom`, within the limits the controls keep.
+  function orbitBy(turn, tilt, zoom) {
+    const offset = camera.position.clone().sub(controls.target);
+    const round = new THREE.Spherical().setFromVector3(offset);
+    round.theta += turn;
+    round.phi = Math.min(controls.maxPolarAngle, Math.max(controls.minPolarAngle, round.phi + tilt));
+    round.makeSafe();
+    round.radius = Math.min(controls.maxDistance, Math.max(controls.minDistance, round.radius * zoom));
+    camera.position.copy(controls.target).add(offset.setFromSpherical(round));
+    controls.update();
+    requestRender();
+  }
+  const VIEW_STEP = Math.PI / 12;
+  const ZOOM_STEP = 1.2;
+  const VIEW_KEYS = {
+    a: [-VIEW_STEP, 0, 1],
+    d: [VIEW_STEP, 0, 1],
+    w: [0, -VIEW_STEP, 1],
+    s: [0, VIEW_STEP, 1],
+    '+': [0, 0, 1 / ZOOM_STEP],
+    '=': [0, 0, 1 / ZOOM_STEP],
+    '-': [0, 0, ZOOM_STEP],
+  };
+  // Keyboard, when the canvas has focus: the arrows step through avatars,
+  // W A S D turn the view, plus and minus zoom.
   canvas.tabIndex = 0;
   canvas.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // Plus is Shift and = on many keyboards: the one shifted key taken here.
+    if (e.shiftKey && key !== '+') return;
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
       e.preventDefault();
       // A held arrow steps once; the repeats would queue downloads.
       if (e.repeat) return;
-      navigate($(e.key === 'ArrowLeft' ? 'prev' : 'next').getAttribute('href'));
+      navigate($(key === 'ArrowLeft' ? 'prev' : 'next').getAttribute('href'));
+    } else if (Object.hasOwn(VIEW_KEYS, key)) {
+      e.preventDefault();
+      orbitBy(...VIEW_KEYS[key]);
     }
   });
 

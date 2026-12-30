@@ -138,3 +138,15 @@ test('sliders are at least 24 px tall for a coarse pointer', () => {
   const height = block[1].match(/input\[type="range"\]\s*\{[^}]*min-height:\s*(\d+)px;/);
   assert.ok(height && Number(height[1]) >= 24, 'the sliders have no minimum height there');
 });
+
+test('the canvas is an interactive element whose label names its keys', () => {
+  const canvas = read('index.html').match(/<canvas id="scene"[^>]*>/)?.[0] ?? '';
+  // It takes focus and keys: not an image.
+  assert.match(canvas, /role="application"/);
+  const label = canvas.match(/aria-label="([^"]+)"/)?.[1] ?? '';
+  assert.match(label, /Left and Right arrows change the avatar/);
+  assert.match(label, /W A S D turn the view, plus and minus zoom/);
+  // The keys the label names are the keys the viewer listens for.
+  const keys = read('viewer.js').match(/const VIEW_KEYS = \{([\s\S]*?)\n {2}\};/)?.[1] ?? '';
+  for (const key of ['a:', 'd:', 'w:', 's:', "'+':", "'-':"]) assert.ok(keys.includes(`\n    ${key} `), `no ${key} in VIEW_KEYS`);
+});
