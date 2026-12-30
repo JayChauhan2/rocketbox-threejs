@@ -430,10 +430,11 @@ export class AvatarAnimator {
    * moves the meshes' bounding spheres to where the pelvis is now (see the
    * `bounds` option). Fade durations use the magnitude of `mixer.timeScale`:
    * zero pauses a fade, at half speed a fade takes twice as long, and reverse
-   * playback still fades toward the target weight. A delta that is not finite
-   * (`NaN` or `±Infinity`) is ignored and logged once with `console.warn`, so
-   * one bad frame (for example a first frame with no time stamp) leaves the
-   * clip, its weights and `mixer.time` unchanged and finite.
+   * playback still fades toward the target weight. A negative delta plays in
+   * reverse. A delta that is not a finite number (`NaN`, `±Infinity`, or a
+   * value that is not a number) is ignored, with one `console.warn` per
+   * animator, so one bad frame (for example a first frame with no time stamp)
+   * leaves the clip, its weights and `mixer.time` unchanged and finite.
    */
   update(delta: number): void {
     if (this.held) return;
