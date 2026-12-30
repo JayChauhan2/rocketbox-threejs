@@ -28,7 +28,8 @@
 # included, the version against package.json, the avatars against
 # out/report.json; a release without levels or avatars is refused), then runs
 # `gh release create v<version>` with every zip, index.json and report.json,
-# on the commit at HEAD, which must be on origin.
+# on the commit at HEAD, which must be on origin/main: the release pull
+# request is merged first, and the release is cut from main.
 # The Pages workflow deploys from the latest published release; run it by hand
 # after publishing (gh workflow run pages.yml).
 
@@ -44,7 +45,7 @@ DRAFT=true
 NOTES_FILE=
 FILES_ONLY=false
 
-usage() { sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 while (($#)); do
   case "$1" in
@@ -226,10 +227,15 @@ sha=$(git rev-parse HEAD)
 branch=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$branch" == main ]]; then ok "on main"; else warn "on $branch, not main"; fi
 if [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then ok "no uncommitted changes"; else warn "uncommitted changes (the release points at HEAD, $sha)"; fi
-if git fetch --quiet origin 2> /dev/null && [[ -n "$(git branch -r --contains "$sha" 2> /dev/null)" ]]; then
-  ok "HEAD $(git rev-parse --short HEAD) is on origin"
+# The tag goes on HEAD, so HEAD must be a commit of origin/main: a release
+# branch that is pushed but not merged would be tagged beside main, and a
+# squash or rebase merge would then leave the tag off main for good.
+if ! git fetch --quiet origin 2> /dev/null; then
+  fail "could not fetch origin: HEAD $sha is not known to be on origin/main"
+elif git merge-base --is-ancestor "$sha" origin/main 2> /dev/null; then
+  ok "HEAD $(git rev-parse --short HEAD) is on origin/main"
 else
-  fail "HEAD $sha is not on origin: push it first"
+  fail "HEAD $sha is not on origin/main: merge the release pull request, then release from main"
 fi
 # An answer from origin is needed: a failed request is not "the tag is free".
 if ! remote_tag=$(git ls-remote --tags origin "refs/tags/$tag" 2> /dev/null); then
