@@ -25,11 +25,19 @@ on:
     paths:
       - 'scripts/check-release.mjs'
       - 'scripts/check-release.test.mjs'
+      - 'scripts/publish-release.sh'
+      - 'scripts/publish-release.test.mjs'
+      - 'scripts/pages-workflow.test.mjs'
+      - '.github/workflows/pages.yml'
       - '.github/workflows/release-check.yml'
   pull_request:
     paths:
       - 'scripts/check-release.mjs'
       - 'scripts/check-release.test.mjs'
+      - 'scripts/publish-release.sh'
+      - 'scripts/publish-release.test.mjs'
+      - 'scripts/pages-workflow.test.mjs'
+      - '.github/workflows/pages.yml'
       - '.github/workflows/release-check.yml'
   workflow_dispatch:
     inputs:
@@ -62,6 +70,11 @@ jobs:
 
       - name: Test the script
         run: node --test scripts/check-release.test.mjs
+
+      # The release script's refusals (dry runs in a temporary repository) and the
+      # Pages workflow's check step, both without the network.
+      - name: Test the release script and the Pages check
+        run: node --test scripts/publish-release.test.mjs scripts/pages-workflow.test.mjs
 
       - name: Check the tag against the files
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'

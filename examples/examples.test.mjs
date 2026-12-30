@@ -692,7 +692,12 @@ test('fetch-avatars: each example lists the files its code names, and its README
   assert.deepEqual(names('cdn-library'), ['Female_Adult_01.mid.glb', 'animations/rocketbox-anims-female.glb']);
   assert.deepEqual(names('face-tracking'), ['Male_Adult_01.mid.glb']);
   assert.deepEqual(names('vite-library'), ['Male_Adult_01.mid.glb', 'Male_Adult_01.low.glb', 'animations/rocketbox-anims-male.glb']);
-  assert.deepEqual(names('react-three-fiber'), ['Female_Adult_01.mid.glb', 'Male_Adult_01.mid.glb']);
+  assert.deepEqual(names('react-three-fiber'), [
+    'Female_Adult_01.mid.glb',
+    'Male_Adult_01.mid.glb',
+    'animations/rocketbox-anims-female.glb',
+    'animations/rocketbox-anims-male.glb',
+  ]);
   for (const example of Object.keys(EXAMPLES)) {
     assert.match(read(example, 'README.md'), new RegExp(`node \\.\\./fetch-avatars\\.mjs ${example}`), `${example}: README does not start with the fetch command`);
     assert.match(read(example, 'README.md'), /\?base=https:\/\/ch-bas\.github\.io\/rocketbox-threejs\//, `${example}: README does not show the ?base= shortcut`);

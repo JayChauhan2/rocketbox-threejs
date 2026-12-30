@@ -18,7 +18,7 @@ npm run dev                # or: npm run build && npm run preview
 
 The avatars are not in git. To skip the download, add `?base=https://ch-bas.github.io/rocketbox-threejs/` to the page URL, which loads them from the [demo site](https://ch-bas.github.io/rocketbox-threejs/). A build's `out/` folder or an unzipped [release zip](https://github.com/ch-bas/rocketbox-threejs/releases) also works: copy `Female_Adult_01.mid.glb` and `Male_Adult_01.mid.glb` into `public/avatars/`.
 
-The clips the people play come from the two clip sets, `animations/rocketbox-anims-female.glb` and `animations/rocketbox-anims-male.glb` beside the avatars. The fetch command above brings the avatars only: with `?base=` the clip sets load from the site too, or unzip a release's animations zip into `public/avatars/animations/`. Without them the people stand in the rest pose, arms out, and the console names the file that is missing.
+The clips the people play come from the two clip sets, `animations/rocketbox-anims-female.glb` and `animations/rocketbox-anims-male.glb` beside the avatars. The fetch command above brings them with the avatars, and with `?base=` they load from the site too. Without them the people stand in the rest pose, arms out, and the console names the file that is missing.
 
 ### Against the loader in this repository
 

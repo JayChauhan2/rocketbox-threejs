@@ -26,6 +26,10 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - Tests: the three.js version in every plain example's import map and in `examples/face-tracking/smoke.mjs` must match what the Vite examples pin and `examples/README.md` names; the failure names the file to edit. Thanks to [@hansliu-dev](https://github.com/hansliu-dev) ([#375](https://github.com/ch-bas/rocketbox-threejs/pull/375), [#369](https://github.com/ch-bas/rocketbox-threejs/issues/369)).
 - The docs check also verifies full github.com links to this repository's own files on `main`, as the wiki and the npm README write them: a missing file or a misspelt heading fails on the pull request.
 - `scripts/check-release.mjs` also checks the `rocketbox-threejs` version in the examples' import maps: it must be exact, published, and the same as the `package.json` pins ([#100](https://github.com/ch-bas/rocketbox-threejs/issues/100)).
+- Demo: the Examples page names each link after its example ("Open Plain HTML live") and its cards sit under `h2` headings; the face sliders are 24 px tall on touch screens; the viewer's canvas says which keys it takes, and W A S D turn the view while plus and minus zoom; stepping to another avatar and copying a link or the code are announced to screen readers ([#40](https://github.com/ch-bas/rocketbox-threejs/issues/40)).
+- The React Three Fiber example plays a clip on each person through an `AvatarAnimator` updated in `useFrame`, and its README shows the same on a drei `useGLTF` clone, with the clean-up. `examples/fetch-avatars.mjs react-three-fiber` downloads both clip sets too ([#102](https://github.com/ch-bas/rocketbox-threejs/issues/102)).
+- `scripts/publish-release.sh` refuses a commit that is not on `origin/main` and stops on uncommitted changes, on failed avatars and on avatars that differ from the catalogue (`--allow-partial` turns the last two into warnings). CONTRIBUTING lists the release steps in order ([#70](https://github.com/ch-bas/rocketbox-threejs/issues/70), [#20](https://github.com/ch-bas/rocketbox-threejs/issues/20)).
+- The Pages workflow deploys nothing while `package.json` is ahead of the latest release, so a merged release pull request no longer puts the new site on the previous release's files ([#23](https://github.com/ch-bas/rocketbox-threejs/issues/23)).
 
 ### Fixed
 
@@ -40,6 +44,8 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - `scaleRootMotion` no longer throws on a `.position` track that names no node: the track is passed through as it is. Thanks to [@guobingke](https://github.com/guobingke) ([#377](https://github.com/ch-bas/rocketbox-threejs/pull/377)).
 - `avatarFromGltf`, `new AvatarAnimator`, `avatarLod`, `attachToHand` and `restMeasures` say what they got when the first argument is wrong, for example the scene in place of the glTF; `getBone` returns `undefined` for a name that is not a string.
 - `avatarUrl` builds the URL from the id without the whitespace around it, and refuses an id with a `/` or `\` in it: the folder belongs in `baseUrl`.
+- `examples/fetch-avatars.mjs` refuses a download that is redirected to another host than `--base` names, before anything is asked of that host.
+- `inPlace` holds a `.position` track without a node name when the animator is made on the skeleton's top bone.
 
 ## [0.3.0] - 2026-12-24
 
