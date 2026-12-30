@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -152,4 +152,14 @@ test('an origin that cannot be fetched is a failure, not a pass on what was fetc
   const { code, out } = dryRun(root);
   assert.equal(code, 1, out);
   assert.match(out, /FAIL {2}could not fetch origin/);
+});
+
+test('uncommitted changes to a tracked file stop the release; an untracked file does not', () => {
+  const root = fixture();
+  writeFileSync(path.join(root, 'notes.txt'), 'untracked\n');
+  assert.equal(dryRun(root).code, 0);
+  writeFileSync(path.join(root, 'package.json'), readFileSync(path.join(root, 'package.json'), 'utf8') + '\n');
+  const { code, out } = dryRun(root);
+  assert.equal(code, 1, out);
+  assert.match(out, /FAIL {2}uncommitted changes: package\.json/);
 });

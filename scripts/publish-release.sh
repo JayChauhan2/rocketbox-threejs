@@ -226,7 +226,10 @@ echo "Git"
 sha=$(git rev-parse HEAD)
 branch=$(git rev-parse --abbrev-ref HEAD)
 if [[ "$branch" == main ]]; then ok "on main"; else warn "on $branch, not main"; fi
-if [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then ok "no uncommitted changes"; else warn "uncommitted changes (the release points at HEAD, $sha)"; fi
+# The release points at HEAD: what is not committed is not in it, and the
+# files in out/release may have been packaged from it.
+dirty=$(git status --porcelain --untracked-files=no | sed 's/^...//' | paste -sd ' ' -)
+if [[ -z "$dirty" ]]; then ok "no uncommitted changes"; else fail "uncommitted changes: $dirty (commit or discard them: the release points at HEAD, $sha)"; fi
 # The tag goes on HEAD, so HEAD must be a commit of origin/main: a release
 # branch that is pushed but not merged would be tagged beside main, and a
 # squash or rebase merge would then leave the tag off main for good.
