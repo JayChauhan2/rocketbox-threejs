@@ -458,10 +458,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     let clip = asked.anim ?? (keepClip ? anim.clip : 'idle');
     if (!set.get(clip)) clip = 'idle';
     const info = set.info(clip);
+    // the same clip at another level keeps Loop as the visitor left it
+    const sameClip = keepClip && asked.anim === null && clip === anim.clip;
     const start = {
       clip,
       category: info?.category ?? 'idle',
-      loop: asked.loop ?? info?.loop ?? true,
+      loop: asked.loop ?? (sameClip ? anim.loop : (info?.loop ?? true)),
       inPlace: asked.inPlace ?? anim.inPlace,
     };
     return { start, animator, set, skeleton, ownSkeleton: own !== null };
