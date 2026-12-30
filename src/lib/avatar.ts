@@ -487,13 +487,21 @@ const sceneHandles = new WeakMap<Object3D, number>();
  * here on. A second handle on the same scene shares them: they are freed when
  * the last handle (or clone) is disposed. That consumes the glTF (its images
  * are closed), so wrapping it again throws, unless the last handle was
- * disposed with `{ keepImages: true }`.
+ * disposed with `{ keepImages: true }`. Throws a `TypeError` for anything
+ * without a scene, such as the scene itself.
  */
 export function avatarFromGltf(
   gltf: { scene: Object3D; animations?: readonly AnimationClip[] } | GLTF,
   options: AvatarOptions = {},
 ): Avatar {
-  const { scene } = gltf;
+  const scene = (gltf as { scene?: Object3D } | null | undefined)?.scene;
+  if (scene?.isObject3D !== true) {
+    throw new TypeError(
+      (gltf as Partial<Object3D> | null | undefined)?.isObject3D === true
+        ? 'rocketbox-threejs: avatarFromGltf got a scene (an Object3D); pass the glTF that GLTFLoader returned, or { scene }'
+        : `rocketbox-threejs: avatarFromGltf expected a glTF with a scene (an Object3D), got ${describe(gltf)}`,
+    );
+  }
   let resources = owners.get(scene);
   if (!resources || resources.disposed) {
     resources = SharedResources.collect(scene);
@@ -580,9 +588,11 @@ export class Avatar {
    * `getBone('Bip01')` is undefined too: in the converted files `Bip01` is the
    * root node, a plain `Object3D`, not a bone. Get it with
    * `avatar.scene.getObjectByName('Bip01')`.
+   *
+   * A name that is not a string finds nothing, as in `getMorph`.
    */
   getBone(name: string): Bone | undefined {
-    return this.bones.get(boneKey(name));
+    return typeof name === 'string' ? this.bones.get(boneKey(name)) : undefined;
   }
 
   /**

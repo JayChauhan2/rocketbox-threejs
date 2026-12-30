@@ -134,7 +134,7 @@ function avatarFromGltf(
 ): Avatar;
 ```
 
-Wraps a glTF you loaded yourself (or anything with a `scene`). It takes ownership: from then on the returned `Avatar` owns the scene's geometries, materials and textures and frees them in `dispose()`. A second handle on the same scene shares them with the first: they are freed when the last handle or clone is disposed, and the scene stays in place until the last handle on it is disposed.
+Wraps a glTF you loaded yourself (or anything with a `scene`); anything else throws a `TypeError`, and for the scene itself the message says to pass the glTF that GLTFLoader returned, or `{ scene }`. It takes ownership: from then on the returned `Avatar` owns the scene's geometries, materials and textures and frees them in `dispose()`. A second handle on the same scene shares them with the first: they are freed when the last handle or clone is disposed, and the scene stays in place until the last handle on it is disposed.
 
 Disposing the last handle consumes the glTF: it closes the decoded images (the `ImageBitmap`s GLTFLoader makes in browsers), which can never be uploaded again, so wrapping the same glTF, or a copy of its scene that shares its textures, then throws. To wrap a glTF again later (React StrictMode mounts, cleans up and mounts again; React Three Fiber's `useLoader` caches the glTF), dispose with [`{ keepImages: true }`](#disposeoptions). Resources are counted across handles: two scenes that share geometries, materials, textures or the images behind them (a `SkeletonUtils.clone` of the scene, or `texture.clone()`, which shares the image), each wrapped on its own, free and close them only when the last of the two is disposed. The check looks at the image a texture draws now: once you give it a new image, the glTF can be wrapped again.
 
@@ -184,7 +184,7 @@ getBone(name: string): Bone | undefined;
 The bone of that name, matched through [`boneKey`](#bonekey): spaces, underscores and dashes count alike, case is ignored, and a `prefix:` or `prefix|` is dropped. `avatar.getBone('Bip01 Head')` finds the node GLTFLoader names `Bip01_Head`.
 
 It returns `undefined` when the rig has no such bone. Not every rig has the face bones: Female_Adult_16 has 53 bones and no face bones, Police_Female_01 and Police_Male_02 have 64 and no `Bip01 MNose`; the other 112 avatars have
-80. Check the result before using it.
+80. Check the result before using it. A `name` that is not a string finds nothing either: it returns `undefined`, as `getMorph` does, and does not throw.
 
 `getBone('Bip01')` returns `undefined` on every converted avatar: `Bip01` is the root node of the file, a plain `Object3D`, not a bone (the bones start at `Bip01 Pelvis`). Get the root with `avatar.scene.getObjectByName('Bip01')`.
 
@@ -1013,7 +1013,7 @@ The levels the pipeline writes for every avatar, as `<id>.<lod>.glb`:
 type AvatarTarget = Object3D | { readonly scene: Object3D };
 ```
 
-The animator, clip helpers and LOD accept a bare three.js object or a scene handle, including an avatar from another copy of the package.
+The animator, clip helpers and LOD accept a bare three.js object or a scene handle, including an avatar from another copy of the package. Anything else (`undefined`, a string, an object without a `scene`) throws a `TypeError` that says what it got.
 
 ### `AvatarRef`
 

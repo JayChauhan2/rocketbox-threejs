@@ -2,7 +2,17 @@ import { DataTexture, type Material, type Mesh, MeshStandardMaterial, Scene, typ
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it, vi } from 'vitest';
-import { Avatar, type AvatarLodLevel, avatarFromGltf, avatarUrl, boneKey, loadAvatar } from '../lib/index.js';
+import {
+  Avatar,
+  AvatarAnimator,
+  type AvatarLodLevel,
+  type AvatarTarget,
+  avatarFromGltf,
+  avatarUrl,
+  boneKey,
+  loadAvatar,
+} from '../lib/index.js';
+import { avatarScene } from '../lib/avatar-target.js';
 import { buildFixtureGlb, FIXTURE_BONES, loadFixture } from './fixture.js';
 
 describe('avatarUrl', () => {
@@ -56,6 +66,78 @@ describe('boneKey', () => {
     expect(boneKey('Bip01 L Thigh')).toBe(boneKey('Bip01_L_Thigh'));
     expect(boneKey('Armature|Bip01 Pelvis')).toBe('bip01 pelvis');
     expect(boneKey('Bip01 Head')).not.toBe(boneKey('Bip01 HeadNub'));
+  });
+});
+
+describe('a wrong first argument', () => {
+  const thrownBy = (call: () => unknown): unknown => {
+    try {
+      call();
+    } catch (thrown) {
+      return thrown;
+    }
+    return null;
+  };
+  const wrong = <T>(value: unknown) => value as T;
+
+  it('avatarFromGltf says to pass the glTF when it is given the scene', async () => {
+    const { GLTFLoader: Loader } = await import('three/addons/loaders/GLTFLoader.js');
+    const gltf = await new Loader().parseAsync(buildFixtureGlb(), '');
+    const error = thrownBy(() => avatarFromGltf(wrong(gltf.scene)));
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(
+      'rocketbox-threejs: avatarFromGltf got a scene (an Object3D); pass the glTF that GLTFLoader returned, or { scene }',
+    );
+    const avatar = avatarFromGltf({ scene: gltf.scene });
+    expect(avatar.scene).toBe(gltf.scene);
+    avatar.dispose();
+  });
+
+  it.each([
+    [undefined, 'undefined'],
+    [null, 'null'],
+    ['a.glb', 'the string "a.glb"'],
+    [{}, 'object'],
+    [{ scene: 'a.glb' }, 'object'],
+  ])('avatarFromGltf names itself and what it got: %j', (value, got) => {
+    const error = thrownBy(() => avatarFromGltf(wrong(value)));
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(
+      `rocketbox-threejs: avatarFromGltf expected a glTF with a scene (an Object3D), got ${got}`,
+    );
+  });
+
+  it.each([
+    [undefined, 'undefined'],
+    [null, 'null'],
+    ['Female_Adult_01', 'the string "Female_Adult_01"'],
+    [{}, 'object'],
+    [{ scene: undefined }, 'object'],
+  ])('a function that takes an avatar says what it got: %j', (value, got) => {
+    const message = `expected an Avatar or an Object3D, got ${got}`;
+    const bare = thrownBy(() => avatarScene(wrong(value)));
+    expect(bare).toBeInstanceOf(TypeError);
+    expect((bare as Error).message).toBe(`rocketbox-threejs: ${message}`);
+    expect((thrownBy(() => avatarScene(wrong(value), 'attachToHand')) as Error).message).toBe(
+      `rocketbox-threejs: attachToHand ${message}`,
+    );
+    const animator = thrownBy(() => new AvatarAnimator(wrong(value)));
+    expect(animator).toBeInstanceOf(TypeError);
+    expect((animator as Error).message).toMatch(/^rocketbox-threejs: .*expected an Avatar or an Object3D, got /);
+  });
+
+  it('still takes a scene, a handle, and a handle of another copy of the package', async () => {
+    const avatar = await loadFixture();
+    expect(avatarScene(avatar)).toBe(avatar.scene);
+    expect(avatarScene(avatar.scene)).toBe(avatar.scene);
+    const foreign: AvatarTarget = { scene: avatar.scene };
+    expect(avatarScene(foreign)).toBe(avatar.scene);
+    expect(() => new AvatarAnimator(foreign)).not.toThrow();
+  });
+
+  it.each([undefined, null, 3, {}])('getBone returns undefined for the name %j', async (name) => {
+    const avatar = await loadFixture();
+    expect(avatar.getBone(wrong(name))).toBeUndefined();
   });
 });
 
