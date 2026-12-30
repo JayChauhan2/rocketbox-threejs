@@ -98,5 +98,9 @@ test('without a release nothing is deployed, as before', () => {
 
 test('the check job checks out package.json before it reads it', () => {
   const job = workflow.slice(workflow.indexOf('\n  check:'), workflow.indexOf('\n  build:'));
-  assert.match(job, /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+[^\n]+\n)*?\s+sparse-checkout: package\.json\n[\s\S]*id: check/);
+  // In this order: the checkout at a full commit, its sparse path, then the step that reads the file.
+  const checkout = job.search(/uses: actions\/checkout@[0-9a-f]{40}/);
+  const sparse = job.indexOf('sparse-checkout: package.json\n');
+  const check = job.indexOf('id: check');
+  assert.ok(checkout !== -1 && checkout < sparse && sparse < check, 'no sparse checkout of package.json before the check step');
 });

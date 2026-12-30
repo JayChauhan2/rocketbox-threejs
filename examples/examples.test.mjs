@@ -944,14 +944,16 @@ test('fetch-avatars: a redirect is followed on the host --base names and refused
   await new Promise((done) => other.listen(0, '127.0.0.1', done));
   const there = `http://127.0.0.1:${other.address().port}`;
   const server = createServer((request, response) => {
-    const [, folder, file] = request.url.split('/');
+    const [, folder, asked] = request.url.split('/');
+    // One of the two files the fixture has, never a word of the request itself.
+    const file = asked === 'index.json' ? 'index.json' : 'Female_Adult_01.mid.glb';
     const to = (location) => response.writeHead(302, { Location: location }).end();
     if (folder === 'site') return response.writeHead(200).end(file === 'index.json' ? index : glb);
     if (folder === 'moved') return to(`/site/${file}`); // the same host: followed
     if (folder === 'away') return to(`${there}/site/${file}`); // index.json itself goes to the other host
     if (folder === 'files-away') return file === 'index.json' ? response.writeHead(200).end(index) : to(`${there}/site/${file}`);
     if (folder === 'round') return to(`${there}/back/${file}`); // would come back by way of the other host
-    if (folder === 'loop') return to(request.url);
+    if (folder === 'loop') return to(`/loop/${file}`);
     if (folder === 'nowhere') return response.writeHead(302).end(); // a redirect without a Location
     response.writeHead(404).end();
   });

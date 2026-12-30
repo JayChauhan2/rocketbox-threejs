@@ -91,7 +91,7 @@ function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
       })
       .catch((error) => {
         if (abort.signal.aborted) return; // cancelled, not failed
-        console.error(`Could not load the clips from ${url}, so the people stand still:`, error);
+        console.error('Could not load the clips from %s, so the people stand still:', url, error);
       });
     return () => {
       abort.abort();
