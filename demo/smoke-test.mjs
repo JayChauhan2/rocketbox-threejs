@@ -1080,6 +1080,28 @@ try {
     }
   }
 
+  // ---------- screen readers, keys and touch (#40) ----------
+  const assistive = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    await assistive.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await assistive.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    const apage = await assistive.newPage();
+    await apage.goto(new URL('#examples', base).href, { waitUntil: 'load' });
+    await apage.waitForFunction(() => document.body.dataset.view === 'examples' && document.body.dataset.app === 'ready', null, { timeout: TIMEOUT });
+    // The names and levels the accessibility tree gives, not the markup.
+    const titles = await apage.locator('#examples').getByRole('heading', { level: 2 }).allTextContents();
+    const links = await apage.locator('#examples .example-links a').evaluateAll((all) => all.map((a) => a.getAttribute('aria-label') ?? a.textContent.trim()));
+    let named = titles.length > 0 && new Set(links).size === links.length;
+    for (const title of titles) {
+      named &&= await apage.getByRole('link', { name: `Open ${title} live`, exact: true }).count() === 1 &&
+        await apage.getByRole('link', { name: `${title} source`, exact: true }).count() === 1;
+    }
+    check('each example is an h2 under the page title, with links named after it',
+      named && await apage.locator('#examples').getByRole('heading', { level: 3 }).count() === 0, JSON.stringify({ titles, links }));
+  } finally {
+    await assistive.close();
+  }
+
   // a late console message or request still counts
   await page.waitForTimeout(250);
 } catch (err) {

@@ -113,3 +113,21 @@ test('the footer names the visit counting and its switch sets skipgc', () => {
   assert.match(html, /localStorage\.setItem\('skipgc', 't'\)/);
   assert.match(html, /localStorage\.removeItem\('skipgc'\)/);
 });
+
+test('each example has an h2 and links named after it', () => {
+  const html = read('index.html');
+  const cards = html.split('<li class="example">').slice(1);
+  assert.equal(cards.length, EXAMPLES.length);
+  const names = new Set();
+  cards.forEach((card, i) => {
+    const title = card.match(/<h2 class="example-title">([^<]+)<\/h2>/)?.[1];
+    assert.ok(title, `${EXAMPLES[i]}: no h2 title`);
+    // The visible text stays short; the name a screen reader lists says which example.
+    assert.ok(card.includes(`data-goatcounter-click="example:${EXAMPLES[i]}" aria-label="Open ${title} live">Open live</a>`), `${EXAMPLES[i]}: Open live`);
+    assert.ok(card.includes(`data-goatcounter-click="example-source:${EXAMPLES[i]}" aria-label="${title} source">Source</a>`), `${EXAMPLES[i]}: Source`);
+    names.add(title);
+  });
+  assert.equal(names.size, cards.length, 'two examples share a title');
+  // The page's headings step down one level at a time.
+  assert.doesNotMatch(html, /<h3[\s>]/);
+});
