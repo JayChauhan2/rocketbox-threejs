@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { picture } from './picture.js';
+import { announce } from './avatars.js';
 import { COPY_FALLBACK_RESET_MS, COPY_RESET_MS, STEP_BURST_DELAY_MS, STEP_LOAD_DELAY_MS, TALK_SEQUENCE, createLatestScheduler, animParams, copyFallbackHint, faceWeights, fmtCount, groupMorphs, loadingFraction, lodNote, lodSummary, morphLabel, snippet, threeSnippet } from './avatars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -981,6 +982,8 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       await navigator.clipboard.writeText(url);
       if (token !== loadToken) return;
       $('copy-link').textContent = 'Copied';
+      // the label of a focused button is not read again when it changes
+      announce($('announce'), 'Link copied');
       linkTimer = setTimeout(resetLink, COPY_RESET_MS);
     } catch {
       if (token !== loadToken) return;
@@ -1003,12 +1006,14 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     try {
       await navigator.clipboard.writeText(text);
       button.textContent = 'Copied';
+      announce($('announce'), 'Code copied');
     } catch {
       const range = document.createRange();
       range.selectNodeContents($('snippet'));
       getSelection().removeAllRanges();
       getSelection().addRange(range);
       button.textContent = copyFallbackHint(navigator);
+      announce($('announce'), `Code selected. ${button.textContent} to copy it`);
       resetMs = COPY_FALLBACK_RESET_MS;
     }
     clearTimeout(copyTimer);

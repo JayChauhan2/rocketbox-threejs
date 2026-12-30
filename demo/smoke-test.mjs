@@ -1139,6 +1139,57 @@ try {
       nearest.flat > 0.2 && nearest.flat < near.flat && close(pressedAgain.flat, nearest.flat), JSON.stringify({ nearest, pressedAgain }));
     check('the view keys leave the avatar and the page where they were',
       await apage.evaluate(() => window.rocketboxDemo.current()?.id) === id && await apage.evaluate(() => document.activeElement?.id) === 'scene');
+
+    // What changes without moving the focus is said through the one polite
+    // live region: every text it takes is kept here, as a screen reader hears it.
+    await apage.evaluate(() => {
+      window.__said = [];
+      const region = document.getElementById('announce');
+      new window.MutationObserver(() => {
+        if (region.textContent) window.__said.push(region.textContent);
+      }).observe(region, { childList: true, characterData: true, subtree: true });
+      Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+    });
+    const said = async () => {
+      await apage.waitForTimeout(300);
+      return apage.evaluate(() => window.__said.splice(0));
+    };
+    check('the live region is a polite status in the accessibility tree, with nothing to see',
+      await apage.locator('#announce').evaluate((region) => {
+        const box = region.getBoundingClientRect();
+        const style = window.getComputedStyle(region);
+        return region.getAttribute('role') === 'status' && !region.closest('[hidden]') && style.display !== 'none' && style.visibility !== 'hidden' && box.width <= 1 && box.height <= 1;
+      }));
+    if (cards.length > 1) {
+      const name = (avatar) => avatar.replace(/_/g, ' ');
+      await apage.keyboard.press('ArrowRight'); // the canvas still has the focus
+      await apage.waitForFunction((n) => document.body.dataset.ready === n, cards[1], { timeout: TIMEOUT });
+      const byKey = await said();
+      await apage.locator('#prev').focus();
+      await apage.keyboard.press('Enter');
+      await apage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+      const byButton = await said();
+      check('stepping to another avatar says its name, by arrow key and by button',
+        byKey.join('|') === `Showing ${name(cards[1])}` && byButton.join('|') === `Showing ${name(id)}` &&
+        await apage.evaluate(() => document.activeElement?.id) === 'prev', JSON.stringify({ byKey, byButton }));
+    }
+    const levels = apage.locator('#lods input:not(:checked)');
+    if (await levels.count() > 0) {
+      const level = await apage.evaluate(() => window.rocketboxDemo.current().lod);
+      await levels.first().evaluate((input) => input.click()); // the level buttons are rebuilt by the pick
+      await apage.waitForFunction(([n, was]) => document.body.dataset.ready === n && window.rocketboxDemo.current().lod !== was, [id, level], { timeout: TIMEOUT });
+      const onLevel = await said();
+      check('another level of the same avatar announces no avatar change', onLevel.length === 0, JSON.stringify(onLevel));
+    }
+    await apage.locator('#copy-link').click();
+    const linkSaid = await said();
+    await apage.locator('#copy').click();
+    const codeSaid = await said();
+    await apage.locator('#copy').click();
+    const codeSaidAgain = await said();
+    check('Copy link and Copy say so, each time they are pressed',
+      linkSaid.join('|') === 'Link copied' && codeSaid.join('|') === 'Code copied' && codeSaidAgain.join('|') === 'Code copied',
+      JSON.stringify({ linkSaid, codeSaid, codeSaidAgain }));
   } finally {
     await assistive.close();
   }

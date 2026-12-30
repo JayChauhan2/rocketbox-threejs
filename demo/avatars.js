@@ -359,6 +359,25 @@ export function copyFallbackHint(nav = globalThis.navigator) {
   return /mac|iphone|ipad|\bios\b/i.test(platform) ? 'Press Cmd+C' : 'Press Ctrl+C';
 }
 
+/** How long a live region stays empty before it takes its new text. */
+export const ANNOUNCE_DELAY_MS = 50;
+const announcing = new WeakMap(); // live region -> its pending timer
+
+/**
+ * Says `text` through `region`, a live region (role="status"): for a change
+ * that moves no focus, such as "Copied" on a button. The region is emptied
+ * and filled a moment later, so the same words twice in a row are read twice;
+ * a call made while another waits replaces it.
+ */
+export function announce(region, text, { setTimeout: setTimer = setTimeout, clearTimeout: clearTimer = clearTimeout } = {}) {
+  if (announcing.has(region)) clearTimer(announcing.get(region));
+  region.textContent = '';
+  announcing.set(region, setTimer(() => {
+    announcing.delete(region);
+    region.textContent = text;
+  }, ANNOUNCE_DELAY_MS));
+}
+
 /** How long stepping waits for another step before the download starts. */
 export const STEP_LOAD_DELAY_MS = 150;
 /** The longer wait while stepping repeatedly, so a burst fetches at most
