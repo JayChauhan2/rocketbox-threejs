@@ -137,7 +137,7 @@ describe('a wrong first argument', () => {
     );
     const animator = thrownBy(() => new AvatarAnimator(wrong(value)));
     expect(animator).toBeInstanceOf(TypeError);
-    expect((animator as Error).message).toMatch(/^rocketbox-threejs: .*expected an Avatar or an Object3D, got /);
+    expect((animator as Error).message).toBe(`rocketbox-threejs: new AvatarAnimator ${message}`);
   });
 
   it('still takes a scene, a handle, and a handle of another copy of the package', async () => {

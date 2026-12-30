@@ -24,6 +24,7 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - The examples build with Vite 8.4.5, `@vitejs/plugin-react` 6.4.0 and TypeScript 7.1.2.
 - Tests: every one of the 14 small breakages of the library listed in #59 now fails a test, and CI enforces a coverage floor on `src/lib` (`npm run test:coverage`). Thanks to [@Hiue259](https://github.com/Hiue259) ([#372](https://github.com/ch-bas/rocketbox-threejs/pull/372), [#59](https://github.com/ch-bas/rocketbox-threejs/issues/59)).
 - Tests: the three.js version in every plain example's import map and in `examples/face-tracking/smoke.mjs` must match what the Vite examples pin and `examples/README.md` names; the failure names the file to edit. Thanks to [@hansliu-dev](https://github.com/hansliu-dev) ([#375](https://github.com/ch-bas/rocketbox-threejs/pull/375), [#369](https://github.com/ch-bas/rocketbox-threejs/issues/369)).
+- The docs check also verifies full github.com links to this repository's own files on `main`, as the wiki and the npm README write them: a missing file or a misspelt heading fails on the pull request.
 - `scripts/check-release.mjs` also checks the `rocketbox-threejs` version in the examples' import maps: it must be exact, published, and the same as the `package.json` pins ([#100](https://github.com/ch-bas/rocketbox-threejs/issues/100)).
 
 ### Fixed
@@ -37,6 +38,8 @@ Fixes and documentation after 0.3.0, nearly all from outside contributors, and o
 - Demo: a change of level keeps the Loop switch as it was set, so a clip set to play once no longer starts looping at the next level. Thanks to [@VSK-18](https://github.com/VSK-18) ([#374](https://github.com/ch-bas/rocketbox-threejs/pull/374), [#367](https://github.com/ch-bas/rocketbox-threejs/issues/367)).
 - `AvatarAnimator.update(delta)` ignores a delta that is not a finite number (`NaN`, `±Infinity`) and warns once per animator, instead of leaving the clip, its weights and `mixer.time` as `NaN` so the avatar never moves again. Thanks to [@Beehtrix](https://github.com/Beehtrix) ([#378](https://github.com/ch-bas/rocketbox-threejs/pull/378), [#365](https://github.com/ch-bas/rocketbox-threejs/issues/365)).
 - `scaleRootMotion` no longer throws on a `.position` track that names no node: the track is passed through as it is. Thanks to [@guobingke](https://github.com/guobingke) ([#377](https://github.com/ch-bas/rocketbox-threejs/pull/377)).
+- `avatarFromGltf`, `new AvatarAnimator`, `avatarLod`, `attachToHand` and `restMeasures` say what they got when the first argument is wrong, for example the scene in place of the glTF; `getBone` returns `undefined` for a name that is not a string.
+- `avatarUrl` builds the URL from the id without the whitespace around it, and refuses an id with a `/` or `\` in it: the folder belongs in `baseUrl`.
 
 ## [0.3.0] - 2026-12-24
 

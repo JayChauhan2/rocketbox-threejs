@@ -217,7 +217,7 @@ function measure(pelvisRotation: Quaternion, footInPelvis: Vector3, toeInPelvis:
  * `Bip01 Pelvis`, `Bip01 L Foot` and `Bip01 L Toe0`.
  */
 export function restMeasures(target: AvatarTarget): RestMeasures | null {
-  const root = avatarScene(target);
+  const root = avatarScene(target, 'restMeasures');
   let found: RestMeasures | null = null;
   root.traverse((object) => {
     if (found) return;

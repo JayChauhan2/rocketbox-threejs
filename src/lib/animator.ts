@@ -212,7 +212,7 @@ export class AvatarAnimator {
   };
 
   constructor(target: AvatarTarget, options: AvatarAnimatorOptions = {}) {
-    this.root = avatarScene(target);
+    this.root = avatarScene(target, 'new AvatarAnimator');
     this.mixer = new AnimationMixer(this.root);
     this.options = {
       inPlace: options.inPlace ?? false,
