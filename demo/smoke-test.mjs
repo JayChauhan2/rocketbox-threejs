@@ -1211,6 +1211,131 @@ try {
     await touch.close();
   }
 
+  // ---------- the clip set beside the avatar (#86) ----------
+  // The avatar shows when its own file is in. Its clip set is asked for at
+  // the same time, not after it, and a set that is slow or fails does not
+  // hold the avatar back: its clips start when they arrive.
+  {
+    const isClips = (url) => /\/animations\/[^/]+\.glb$/.test(url.pathname);
+    const isAvatar = (url) => url.pathname.endsWith('.glb') && !isClips(url);
+    const quiet = async (context) => {
+      await context.route((url) => url.origin !== origin, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+      await context.route((url) => url.origin === origin && url.pathname === new URL(base).pathname, withoutSri);
+    };
+    const waiting = (p) => p.evaluate(() => ({
+      current: window.rocketboxDemo.current()?.id ?? null,
+      ready: document.body.dataset.ready,
+      overlay: !document.getElementById('loading').hidden,
+      animation: window.rocketboxDemo.animation(),
+      note: document.getElementById('anim-note').textContent,
+      card: document.getElementById('anim-card').checkVisibility(),
+      switches: document.getElementById('anim-loop').checkVisibility(),
+      failed: document.getElementById('anim-error').checkVisibility(),
+      talk: !document.getElementById('talk').disabled,
+    }));
+    const slow = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await quiet(slow);
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      let clipsAsked;
+      const asked = new Promise((resolve) => { clipsAsked = resolve; });
+      await slow.route(isClips, async (route) => {
+        clipsAsked(true);
+        await held;
+        await route.continue().catch(() => {});
+      });
+      // The first avatar's file waits for the clip set's request, a while at
+      // most: one that comes only after the avatar is in never arrives here.
+      let together = null;
+      await slow.route(isAvatar, async (route) => {
+        const first = together === null;
+        const came = await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, 3000, false))]);
+        if (first) together = came;
+        await route.continue().catch(() => {});
+      });
+      const spage = await slow.newPage();
+      const errors = [];
+      spage.on('pageerror', (e) => errors.push(e.message));
+      spage.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      try {
+        // a link that names a clip and both switches: they hold when the set comes late
+        await spage.goto(new URL(`?avatar=${encodeURIComponent(id)}&anim=walk&loop=false&inplace=false`, base).href);
+        await spage.waitForFunction(() => window.rocketboxDemo?.current() && document.getElementById('loading').hidden, null, { timeout: TIMEOUT });
+        check('the clip set is asked for while the avatar still downloads', together === true);
+        const before = await waiting(spage);
+        check('the avatar is on screen, the loading bar gone and Talk ready, while its clip set still downloads',
+          before.current === id && !before.overlay && before.talk && before.animation === null && before.ready === '', JSON.stringify(before));
+        check('the Animation card says the clips are loading, with nothing to press yet',
+          before.card && before.note === 'Loading animations…' && !before.switches && !before.failed, JSON.stringify(before));
+        const read = await readCanvas(spage);
+        const above = read.error ? null : canvasVerdict(upperRows(read.rgba, read.cols, read.rows, ABOVE_GROUND));
+        check('the avatar stands in view before its clips are in', !!above && !above.empty, read.error ?? JSON.stringify({ colours: above.colours, drawn: above.drawn }));
+
+        if (cards.length > 1) {
+          // On to the next avatar and straight back while that one downloads:
+          // the one on screen still gets its clips, and is ready only then.
+          let releaseNext;
+          const heldNext = new Promise((resolve) => { releaseNext = resolve; });
+          const holdNext = async (route) => {
+            await heldNext;
+            await route.continue().catch(() => {});
+          };
+          await spage.route(isAvatar, holdNext);
+          try {
+            const next = spage.waitForRequest((r) => isAvatar(new URL(r.url())), { timeout: TIMEOUT });
+            await spage.locator('#next').click();
+            await next;
+            await spage.goBack();
+            await spage.waitForFunction((n) => new URLSearchParams(window.location.search).get('avatar') === n, id, { timeout: TIMEOUT });
+            await spage.waitForTimeout(250);
+            const back = await waiting(spage);
+            check('stepping on and back keeps the avatar waiting for its clips, without an error',
+              back.current === id && back.ready === '' && back.card && !back.failed && back.note === 'Loading animations…', JSON.stringify(back));
+          } finally {
+            releaseNext();
+            await spage.unroute(isAvatar, holdNext);
+          }
+        }
+
+        release();
+        await spage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+        const after = await spage.evaluate(() => ({
+          animation: window.rocketboxDemo.animation(),
+          loop: document.getElementById('anim-loop').getAttribute('aria-pressed'),
+          inPlace: document.getElementById('anim-inplace').getAttribute('aria-pressed'),
+          chip: document.querySelector('input[name="clip"]:checked')?.value ?? null,
+          switches: document.getElementById('anim-loop').checkVisibility(),
+          note: document.getElementById('anim-note').textContent,
+        }));
+        check('clips that arrive late start the clip the link names, with its Loop and In place switches',
+          after.animation?.clip === 'walk' && after.animation.loop === false && after.loop === 'false' && after.inPlace === 'false' &&
+          after.chip === 'walk' && after.switches && after.note !== 'Loading animations…', JSON.stringify(after));
+        check('no error while the clips came late', errors.length === 0, errors.join(' | '));
+      } finally {
+        release();
+      }
+    } finally {
+      await slow.close();
+    }
+
+    const broken = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      await quiet(broken);
+      await broken.route(isClips, (route) => route.abort());
+      const bpage = await broken.newPage();
+      await bpage.goto(new URL(`?avatar=${encodeURIComponent(id)}`, base).href);
+      await bpage.waitForFunction((n) => document.body.dataset.ready === n, id, { timeout: TIMEOUT });
+      const state = await waiting(bpage);
+      const read = await readCanvas(bpage);
+      const above = read.error ? null : canvasVerdict(upperRows(read.rgba, read.cols, read.rows, ABOVE_GROUND));
+      check('a clip set that fails leaves the avatar on screen, with a note in place of the Animation card',
+        state.current === id && !state.overlay && state.failed && !state.card && state.animation === null && !!above && !above.empty, JSON.stringify(state));
+    } finally {
+      await broken.close();
+    }
+  }
+
   // a late console message or request still counts
   await page.waitForTimeout(250);
 } catch (err) {

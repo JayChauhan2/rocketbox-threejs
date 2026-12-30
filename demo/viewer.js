@@ -147,7 +147,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
 
   // ---------- state ----------
 
-  let current = null; // { avatar, record, lod }
+  let current = null; // { avatar, record, lod }, with the clips' parts once they are in
+  let wanted = null; // { record, lod } last asked for
+  // The record the clip and its switches belong to: the last one on screen
+  // whose clips started (or failed). It keeps them when it loads again, at
+  // another level or after a step to an avatar that never played.
+  let animFor = null;
   let refreshSnippet = () => {}; // rewrites the code box for the avatar shown
   let loadToken = 0;
   const scheduleLoad = createLatestScheduler(STEP_LOAD_DELAY_MS);
@@ -306,10 +311,14 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   // avatar gets the set made on its own skeleton; children and anything else
   // get the set of their gender, with the pelvis track scaled to the body.
   const clipSets = new Map(); // skeleton -> Promise<ClipSet>
+  const loadedSets = new Map(); // skeleton -> ClipSet, once it is in
   const clipSet = (skeleton) => {
     if (!clipSets.has(skeleton)) {
       const p = loadClipSet(clipSetUrl(skeleton, './animations/'));
-      p.catch(() => clipSets.delete(skeleton)); // so the next avatar retries
+      p.then(
+        (set) => loadedSets.set(skeleton, set),
+        () => clipSets.delete(skeleton), // so the next avatar retries
+      );
       clipSets.set(skeleton, p);
     }
     return clipSets.get(skeleton);
@@ -445,29 +454,72 @@ export function createViewer({ avatars, navigate, viewerHref }) {
   }
 
   /**
-   * Sets up the clips for a freshly loaded avatar. `start` is what to play on
-   * it: the caller applies it, since a load that is dropped must leave `anim`
-   * and the buttons as they were.
+   * The Animation card while the avatar on screen waits for its clip set:
+   * the card says so, and its chips and switches (the last avatar's) are put
+   * away until the set is in, so nothing can be picked that the set would
+   * then overrule.
    */
-  async function attachAnimator(record, avatar, keepClip) {
-    const own = clipSkeletonFor(avatar);
-    const skeleton = own ?? (record.gender === 'male' ? 'male' : 'female');
-    const set = await clipSet(skeleton);
-    const animator = new AvatarAnimator(avatar, { fade: anim.fade });
-    // this load's URL: a clip and the loop and in-place switches when it names them
-    const asked = animParams(loadParams);
+  function setClipsLoading(on) {
+    for (const el of [$('anim-cats'), $('anim-clips'), $('anim-card').querySelector('.anim-controls')]) el.hidden = on;
+    if (on) $('anim-note').textContent = 'Loading animations…';
+  }
+
+  /**
+   * Starts the clips on the avatar on screen, once its set is in. `asked` is
+   * what that load's URL named (`animParams`); `keepClip` keeps the clip the
+   * visitor was on (this avatar's own, see `animFor`). Called only for the
+   * avatar that is shown: a load that is dropped leaves `anim` and the
+   * buttons as they were.
+   */
+  function startClips(set, skeleton, ownSkeleton, keepClip, asked) {
     let clip = asked.anim ?? (keepClip ? anim.clip : 'idle');
     if (!set.get(clip)) clip = 'idle';
     const info = set.info(clip);
     // the same clip at another level keeps Loop as the visitor left it
     const sameClip = keepClip && asked.anim === null && clip === anim.clip;
-    const start = {
+    Object.assign(anim, {
       clip,
       category: info?.category ?? 'idle',
       loop: asked.loop ?? (sameClip ? anim.loop : (info?.loop ?? true)),
       inPlace: asked.inPlace ?? anim.inPlace,
-    };
-    return { start, animator, set, skeleton, ownSkeleton: own !== null };
+    });
+    $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
+    $('anim-inplace').setAttribute('aria-pressed', String(anim.inPlace));
+    const animator = new AvatarAnimator(current.avatar, { fade: anim.fade });
+    delete current.clipsWait;
+    animFor = current.record;
+    Object.assign(current, { animator, set, skeleton, ownSkeleton });
+    refreshSnippet();
+    $('anim-error').hidden = true;
+    $('anim-card').hidden = false;
+    setClipsLoading(false);
+    buildAnimPanel(set);
+    // an earlier URL's freeze ends with a load that asks for none
+    if (asked.animTime === null && anim.pausedByUrl) setPaused(false);
+    playClip({ fade: 0 });
+    if (asked.animTime !== null) {
+      // screenshots: one frozen frame, the Pause button pressed with it
+      animator.mixer.setTime(asked.animTime);
+      setPaused(true, true);
+    } else if (reducedMotion.matches && !anim.startedByHand) {
+      // reduced motion: open on a posed frame, the Pause button pressed with it
+      animator.mixer.update(0);
+      setPaused(true);
+    }
+  }
+
+  /**
+   * Marks the page ready for the avatar (the checks and screenshots wait on
+   * it): two frames on, when it is still the one asked for and on screen, and
+   * its clips are in or have failed.
+   */
+  function markReady(avatar) {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (current?.avatar !== avatar || current.clipsWait) return;
+        if (wanted?.record === current.record && wanted.lod === current.lod) document.body.dataset.ready = current.record.id;
+      }),
+    );
   }
 
   // ---------- panel ----------
@@ -641,23 +693,30 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     setLoading(0);
     const t0 = performance.now();
     const size = record.report.lods[lod].bytes;
+    const query = loadParams;
+    const loading = loadAvatar(
+      { id: record.id, lod, baseUrl: './' },
+      {
+        castShadow: true,
+        receiveShadow: true,
+        signal: controller.signal,
+        onProgress: (e) => {
+          if (token === loadToken) setLoading(loadingFraction(e, size));
+        },
+      },
+    );
+    // The clip set downloads beside the avatar, not after it. The record's
+    // gender names the likely set; the skeleton decides once the avatar is in.
+    const guess = record.gender === 'male' ? 'male' : 'female';
+    const guessed = clipSet(guess);
     let avatar;
     try {
-      avatar = await loadAvatar(
-        { id: record.id, lod, baseUrl: './' },
-        {
-          castShadow: true,
-          receiveShadow: true,
-          signal: controller.signal,
-          onProgress: (e) => {
-            if (token === loadToken) setLoading(loadingFraction(e, size));
-          },
-        },
-      );
+      avatar = await loading;
     } catch (err) {
       if (token !== loadToken || controller.signal.aborted) return;
       setLoading(null);
       clearAvatar();
+      animFor = null;
       $('stats').replaceChildren();
       $('anim-card').hidden = true;
       $('face-card').hidden = true;
@@ -682,6 +741,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     }
     // A level change on the same avatar keeps the camera where it is.
     const sameAvatar = current?.record === record;
+    const keepClip = animFor === record;
     avatar.scene.traverse((o) => {
       if (!o.isMesh || !o.material.transparent) return;
       // Hair cards and lashes (alpha blend; GLTFLoader leaves depthWrite off):
@@ -689,46 +749,38 @@ export function createViewer({ avatars, navigate, viewerHref }) {
       o.material.alphaTest = 0.02;
       o.renderOrder = 1;
     });
-    let clips = null;
-    try {
-      clips = await attachAnimator(record, avatar, sameAvatar);
-    } catch (err) {
-      console.error('animations:', err);
-    }
-    if (token !== loadToken || controller.signal.aborted) {
-      clips?.animator.dispose();
-      avatar.dispose();
-      return;
-    }
+    const own = clipSkeletonFor(avatar);
+    const skeleton = own ?? guess;
+    const asked = animParams(query);
     clearAvatar();
     scene.add(avatar.scene);
-    if (clips) {
-      const { start, ...parts } = clips;
-      clips = parts;
-      Object.assign(anim, start);
-      $('anim-loop').setAttribute('aria-pressed', String(anim.loop));
-      $('anim-inplace').setAttribute('aria-pressed', String(anim.inPlace));
-    }
-    current = { avatar, record, lod, ...clips };
+    current = { avatar, record, lod };
     refreshSnippet();
     $('talk').disabled = false;
-    $('anim-error').hidden = !!clips;
-    $('anim-card').hidden = !clips;
-    if (clips) {
-      buildAnimPanel(clips.set);
-      const { animTime } = animParams(loadParams);
-      // an earlier URL's freeze ends with a load that asks for none
-      if (animTime === null && anim.pausedByUrl) setPaused(false);
-      await playClip({ fade: 0 });
-      if (animTime !== null) {
-        // screenshots: one frozen frame, the Pause button pressed with it
-        clips.animator.mixer.setTime(animTime);
-        setPaused(true, true);
-      } else if (reducedMotion.matches && !anim.startedByHand) {
-        // reduced motion: open on a posed frame, the Pause button pressed with it
-        clips.animator.mixer.update(0);
-        setPaused(true);
-      }
+    const set = loadedSets.get(skeleton);
+    if (set) startClips(set, skeleton, own !== null, keepClip, asked);
+    else {
+      // The avatar shows now, in its rest pose: its clips start when the set
+      // arrives, and a set that is slow or fails never holds the avatar back.
+      current.clipsWait = true;
+      $('anim-card').hidden = false;
+      setClipsLoading(true);
+      (skeleton === guess ? guessed : clipSet(skeleton)).then(
+        (loaded) => {
+          if (current?.avatar !== avatar) return;
+          startClips(loaded, skeleton, own !== null, keepClip, asked);
+          markReady(avatar);
+        },
+        (err) => {
+          console.error('animations:', err);
+          if (current?.avatar !== avatar) return;
+          delete current.clipsWait;
+          animFor = record;
+          $('anim-error').hidden = false;
+          $('anim-card').hidden = true;
+          markReady(avatar);
+        },
+      );
     }
     morphNames = [...avatar.morphs.keys()];
     if (!sameAvatar) frame(avatar.scene);
@@ -737,8 +789,8 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     face = new FaceExpression(avatar);
     // this load's URL: a named expression, now that its avatar is the one on
     // screen (a load that is dropped must leave the menu as it was)
-    const asked = loadParams.get('expression');
-    if (asked !== 'neutral' && Object.hasOwn(EXPRESSIONS, asked)) $('expression').value = asked;
+    const expression = loadParams.get('expression');
+    if (expression !== 'neutral' && Object.hasOwn(EXPRESSIONS, expression)) $('expression').value = expression;
     const picked = $('expression').value;
     if (picked !== 'neutral' && picked !== 'custom') setExpression(picked, 0);
     if (talking) setTalking(true);
@@ -748,11 +800,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     $('picture').disabled = interrupted;
     $('copy-link').disabled = false;
     setLoading(null);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (token === loadToken) document.body.dataset.ready = record.id;
-      }),
-    );
+    markReady(avatar);
   }
 
   const dialog = $('picture-options');
@@ -1079,6 +1127,7 @@ export function createViewer({ avatars, navigate, viewerHref }) {
     /** Shows an avatar; `query` is that URL's search parameters (the page's own when left out). */
     async show(record, lod, query = new URLSearchParams(location.search)) {
       params = query;
+      wanted = { record, lod };
       active = true;
       resize();
       requestRender();
@@ -1091,11 +1140,12 @@ export function createViewer({ avatars, navigate, viewerHref }) {
         loadAbort?.abort();
         setLoading(null);
         $('error').hidden = true;
-        $('anim-error').hidden = !!current.animator;
-        $('anim-card').hidden = !current.animator;
+        $('anim-error').hidden = !!current.animator || !!current.clipsWait;
+        $('anim-card').hidden = !current.animator && !current.clipsWait;
         $('picture').disabled = interrupted;
         $('copy-link').disabled = false;
-        document.body.dataset.ready = record.id;
+        // an avatar still waiting for its clips is ready when they are in
+        if (!current.clipsWait) document.body.dataset.ready = record.id;
         return;
       }
       // The heading, address and Previous/Next already moved; the download
