@@ -1,12 +1,13 @@
 import { Canvas, extend, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
-import { avatarUrl, loadAvatar } from 'rocketbox-threejs';
+import { AvatarAnimator, avatarUrl, clipSetUrl, clipSkeletonFor, loadAvatar, loadClipSet } from 'rocketbox-threejs';
 import { NeutralToneMapping } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   BASE_HINT,
   CAMERA_FOV,
   CAMERA_TARGET,
+  animationsBase,
   cameraDistanceForAspect,
   cameraPositionForAspect,
   loadFailureLine,
@@ -18,6 +19,8 @@ extend({ OrbitControls });
 // else ./avatars/ (public/avatars/ in this project).
 const BASE_PARAM = new URLSearchParams(location.search).get('base');
 const AVATAR_BASE = BASE_PARAM ?? import.meta.env.VITE_AVATAR_BASE ?? './avatars/';
+// The clip sets are in animations/ beside the avatars, as in a release.
+const ANIM_BASE = animationsBase(AVATAR_BASE, location.href);
 
 /**
  * Loads one avatar file and keeps it as a template: it is never shown, only
@@ -57,8 +60,9 @@ function useAvatarTemplate(id) {
 }
 
 /** One copy of a template: its own bones and face weights, shared GPU data. */
-function Person({ template, position, smile, jawOpen, blinkOffset }) {
+function Person({ template, position, clip, smile, jawOpen, blinkOffset }) {
   const [avatar, setAvatar] = useState(null);
+  const animator = useRef(null);
 
   // Clone in an effect, not in useMemo: StrictMode runs effects twice, and the
   // cleanup must dispose exactly the copy that effect made.
@@ -68,6 +72,34 @@ function Person({ template, position, smile, jawOpen, blinkOffset }) {
     return () => copy.dispose();
   }, [template]);
 
+  // One animator per copy: every clone has its own bones. loadClipSet shares
+  // the download and the set between all callers of one URL, so the three
+  // people load two files, one per skeleton. Without the clip file the person
+  // stands in the rest pose.
+  useEffect(() => {
+    if (!avatar) return;
+    const made = new AvatarAnimator(avatar);
+    animator.current = made;
+    const abort = new AbortController();
+    const url = clipSetUrl(clipSkeletonFor(avatar) ?? 'female', ANIM_BASE);
+    loadClipSet(url, { signal: abort.signal })
+      .then((clips) => {
+        if (abort.signal.aborted) return; // arrived just as the person went
+        const found = clips.clipFor(clip, avatar) ?? clips.clipFor('idle', avatar);
+        // Started at different times, so two people on one clip do not move as one.
+        if (found) made.play(found).time = blinkOffset % found.duration;
+      })
+      .catch((error) => {
+        if (abort.signal.aborted) return; // cancelled, not failed
+        console.error(`Could not load the clips from ${url}, so the people stand still:`, error);
+      });
+    return () => {
+      abort.abort();
+      made.dispose();
+      animator.current = null;
+    };
+  }, [avatar, clip, blinkOffset]);
+
   // Face shapes from React state.
   useEffect(() => {
     if (!avatar) return;
@@ -76,9 +108,10 @@ function Person({ template, position, smile, jawOpen, blinkOffset }) {
     avatar.setMorph('AK_25_JawOpen', jawOpen);
   }, [avatar, smile, jawOpen]);
 
-  // Per-frame motion (a blink) goes through useFrame, not state.
-  useFrame(({ clock }) => {
+  // Per-frame motion (the clip and a blink) goes through useFrame, not state.
+  useFrame(({ clock }, delta) => {
     if (!avatar) return;
+    animator.current?.update(delta);
     const phase = (clock.elapsedTime + blinkOffset) % 4;
     const blink = phase < 0.15 ? Math.sin((phase / 0.15) * Math.PI) : 0;
     avatar.setMorph('AK_09_EyeBlinkLeft', blink);
@@ -108,9 +141,9 @@ function People({ smile, jawOpen, onLoadFailures, onLoadingChange }) {
   useEffect(() => () => onLoadingChange(false), [onLoadingChange]);
   return (
     <>
-      {female && <Person template={female} position={[-0.85, 0, -0.3]} smile={smile} jawOpen={jawOpen} blinkOffset={0} />}
-      {male && <Person template={male} position={[0, 0, 0]} smile={smile} jawOpen={jawOpen} blinkOffset={1.3} />}
-      {female && <Person template={female} position={[0.85, 0, -0.3]} smile={smile} jawOpen={jawOpen} blinkOffset={2.1} />}
+      {female && <Person template={female} position={[-0.85, 0, -0.3]} clip="idle" smile={smile} jawOpen={jawOpen} blinkOffset={0} />}
+      {male && <Person template={male} position={[0, 0, 0]} clip="idle_look_around" smile={smile} jawOpen={jawOpen} blinkOffset={1.3} />}
+      {female && <Person template={female} position={[0.85, 0, -0.3]} clip="wave" smile={smile} jawOpen={jawOpen} blinkOffset={2.1} />}
     </>
   );
 }

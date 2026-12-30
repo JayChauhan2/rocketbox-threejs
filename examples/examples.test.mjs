@@ -327,6 +327,47 @@ test('react-three-fiber: a failed load names the URL tried and the ?base= shortc
   assert.doesNotMatch(withBase, /Add \?base=/);
 });
 
+test('react-three-fiber: the clip sets are looked for in animations/ beside the avatars', async () => {
+  const { animationsBase } = await import('./react-three-fiber/src/framing.js');
+  const page = 'https://example.test/examples/react-three-fiber/index.html?x=1';
+  // The default, the Pages build (VITE_AVATAR_BASE is the site's path) and ?base=<url>.
+  assert.equal(animationsBase('./avatars/', page), 'https://example.test/examples/react-three-fiber/avatars/animations/');
+  assert.equal(animationsBase('/rocketbox-threejs/', page), 'https://example.test/rocketbox-threejs/animations/');
+  assert.equal(animationsBase('https://ch-bas.github.io/rocketbox-threejs/', page), 'https://ch-bas.github.io/rocketbox-threejs/animations/');
+  // A base without its closing slash is still a folder, and its query string stays last.
+  assert.equal(animationsBase('https://cdn.example/avatars', page), 'https://cdn.example/avatars/animations/');
+  assert.equal(animationsBase('https://cdn.example/avatars/?v=2', page), 'https://cdn.example/avatars/animations/?v=2');
+});
+
+test('react-three-fiber: every person plays a clip through an animator updated in useFrame', () => {
+  const app = read('react-three-fiber', 'src', 'App.jsx');
+  const person = app.match(/\nfunction Person\([\s\S]*?\n\}\n/);
+  assert.ok(person, 'Person was not found in App.jsx');
+  // Made and disposed in one effect, so StrictMode's second run leaves no animator behind.
+  const effect = person[0].match(/useEffect\(\(\) => \{\n\s+if \(!avatar\) return;\n\s+const made = new AvatarAnimator\(avatar\);[\s\S]*?\n {2}\}, \[([^\]]*)\]\);/);
+  assert.ok(effect, 'no effect makes the AvatarAnimator');
+  assert.match(effect[0], /loadClipSet\(url, \{ signal: abort\.signal \}\)/);
+  assert.match(effect[0], /made\.play\(found\)/);
+  assert.match(effect[0], /return \(\) => \{\n\s+abort\.abort\(\);\n\s+made\.dispose\(\);/);
+  assert.deepEqual(effect[1].split(', '), ['avatar', 'clip', 'blinkOffset']);
+  assert.match(person[0], /useFrame\(\(\{ clock \}, delta\) => \{\n\s+if \(!avatar\) return;\n\s+animator\.current\?\.update\(delta\);/);
+  // Nobody is left in the rest pose: each <Person> names its clip.
+  const people = app.match(/<Person [^\n]*\/>/g) ?? [];
+  assert.equal(people.length, 3);
+  for (const line of people) assert.match(line, / clip="[a-z_]+" /, `no clip on ${line}`);
+  // The README shows the same calls, and the drei route with its clean-up.
+  const readme = read('react-three-fiber', 'README.md');
+  assert.match(readme, /\n## Playing a clip\n/);
+  assert.match(readme, /useFrame\(\(_, delta\) => animator\.current\?\.update\(delta\)\);/);
+  const drei = readme.slice(readme.indexOf("\n## With drei's `useGLTF` instead\n"));
+  assert.match(drei, /const copy = clone\(gltf\.scene\);/);
+  assert.match(drei, /const made = new AvatarAnimator\(copy\);/);
+  assert.match(drei, /copy\.traverse\(\(object\) => object\.skeleton\?\.dispose\(\)\);/);
+  // The FAQ's component plays a clip too.
+  const faq = readFileSync(new URL('../docs/wiki/FAQ.md', import.meta.url), 'utf8');
+  assert.match(faq, /const idle = clips\.clipFor\('idle', a\);\n\s+if \(alive && idle\) anim\.play\(idle\);/);
+});
+
 test('face-tracking: both privacy notes name every host the camera start contacts', () => {
   // Regression for #97: MediaPipe itself sends a usage log to
   // odml.pa.googleapis.com, and both notes listed only the two downloads.
