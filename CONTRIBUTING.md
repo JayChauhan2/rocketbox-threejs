@@ -221,24 +221,46 @@ node --test scripts/check-live.test.mjs  # the check's own tests, against a loca
 `.github/workflows/live-check.yml` runs it every day, and by hand from Actions > Live check > Run workflow. It requests the home page, `index.json`, the first avatar's file, its thumbnail, the clip set and each example page, and fails on anything but a 200 with the expected content type. It also fails when the site's `index.json` version is not the tag of the latest release (run the Pages workflow), or when the release lacks an archive `index.json` lists, `index.json` or `report.json`. The example pages it expects are those the live home page links to and the folders of `examples/` at the release's tag. A site that is one release behind is not a failure while the release is younger than 30 minutes or a run of the Pages workflow is queued or in progress; the summary says so. The job summary of a failed run names each failing URL. `--site`, `--repo` and `--api` point it at another site or a fork.
 ## Releasing
 
-A release is the tag `v<version>` on a commit whose files all say `<version>`, and the npm package has the same version as the release. `v0.1.1` was tagged while `src/package.json` still said 0.1.0, so 0.1.1 never reached npm.
+A release is the tag `v<version>` on a commit of `main` whose files all say `<version>`, and the npm package has the same version as the release. `v0.1.1` was tagged while `src/package.json` still said 0.1.0, so 0.1.1 never reached npm.
 
-1. Set the version in `package.json`, `src/package.json` and `package-lock.json` (`npm version <version> --no-git-tag-version --workspaces --include-workspace-root` writes all three).
-2. In [CHANGELOG.md](CHANGELOG.md), turn **Unreleased** into `## [<version>] - <date>`, add its link definition at the end of the file (`[<version>]: https://github.com/ch-bas/rocketbox-threejs/compare/v<previous>...v<version>`) and move the `[Unreleased]` link to `compare/v<version>...HEAD`.
-3. Check the release commit:
+The maintainer cuts a release in this order. The avatars are not built in CI (Blender, 11 GB of sources), so steps 4 to 7 run on the maintainer's machine, with a full build in `out/` (`npm run build`, then `node pipeline/build-anims.mjs`).
+
+1. **The release pull request.** On the release branch:
+   - set the version in `package.json`, `src/package.json` and `package-lock.json` (`npm version <version> --no-git-tag-version --workspaces --include-workspace-root` writes all three);
+   - in [CHANGELOG.md](CHANGELOG.md), turn **Unreleased** into `## [<version>] - <date>`, add its link definition at the end of the file (`[<version>]: https://github.com/ch-bas/rocketbox-threejs/compare/v<previous>...v<version>`) and move the `[Unreleased]` link to `compare/v<version>...HEAD`;
+   - bring the translated READMEs up to date with `README.md`: `node scripts/check-docs.mjs --strict` must pass (without `--strict`, a translation that is behind only warns; see [The docs check](#the-docs-check)).
+2. **Check the release commit:**
 
    ```bash
    node scripts/check-release.mjs --tag v<version>
    ```
 
-   It compares the three versions, the newest changelog heading and its link, the `[Unreleased]` link and the tag, and checks that every example pins an exact `rocketbox-threejs` version that is published on npm, the one in its lockfile. `--offline` leaves the npm lookup out. Its tests: `node --test scripts/check-release.test.mjs`.
-4. Create the release and its tag with `scripts/publish-release.sh` (see the top of that file). It runs the same check among its own, in a dry run too, and creates nothing when one fails. Then publish the npm package from `src/`.
+   It compares the three versions, the newest changelog heading and its link, the `[Unreleased]` link and the tag, and checks that every example pins an exact `rocketbox-threejs` version that is published on npm, the one in its lockfile. The examples still pin the previous version at this point; they move in step 8. `--offline` leaves the npm lookup out. Its tests: `node --test scripts/check-release.test.mjs`.
+3. **Merge the pull request into `main`** with a merge commit, once its checks pass. From the merge until the release is published, the Pages workflow deploys nothing: `package.json` is ahead of the latest release, and the new site would run on the previous release's files.
+4. **Bring the local `main` to the merge:** `git switch main && git pull --ff-only`. `scripts/publish-release.sh` tags the commit at `HEAD` and refuses one that is not on `origin/main`, and it refuses uncommitted changes.
+5. **Package:** `npm run package`, after step 4, never before: the version in `package.json` is written into `out/release/index.json` and into the copy of it in every zip.
+6. **Dry run, then publish:**
 
-When the tag is pushed, the Release check workflow (`.github/workflows/release-check.yml`) runs the check once more on the tagged commit with the tag's own name.
+   ```bash
+   scripts/publish-release.sh --dry-run   # every check, and what would be uploaded; creates nothing
+   scripts/publish-release.sh --publish   # the release and its tag
+   ```
 
-A release of the avatar files alone, with no new npm package, is the exception: pass `--files-only` to `scripts/publish-release.sh` (or to `check-release.mjs`). `src/package.json` may then stay at its version, and the output records that it was not compared. The workflow on the tag does not know about the exception and will fail on such a tag; that is the record that the versions differ.
+   The script runs the check of step 2 among its own, compares `out/release/` with its `index.json`, with `out/report.json` and with the catalogue (`pipeline/avatars.json`), and creates nothing when a check fails. Without `--publish` it creates a draft. A build that lacks avatars needs `--allow-partial`. See the top of that file for the options. When the tag is pushed, the Release check workflow (`.github/workflows/release-check.yml`) runs the check once more on the tagged commit with the tag's own name.
+7. **Publish the npm package**, by hand: `npm publish` in `src/` (its `prepack` script builds `dist/` first).
+8. **Move the examples to the new version**, in a pull request into `main`; see [The examples after a release](#the-examples-after-a-release).
+9. **Deploy the site.** Publishing a release starts no run of the Pages workflow, so start one on `main` once step 8 is merged:
 
-Before tagging, bring the translated READMEs up to date with `README.md`: `node scripts/check-docs.mjs --strict` must pass (without `--strict`, a translation that is behind only warns; see [The docs check](#the-docs-check)).
+   ```bash
+   gh workflow run pages.yml --repo ch-bas/rocketbox-threejs --ref main
+   ```
+
+10. **Check the live site** when the run has finished: `node scripts/check-live.mjs` (see [The live check](#the-live-check)). It compares the version in the site's `index.json` with the new release's tag, among its other checks.
+11. **Remove the `fixed in next release` label** from the issues the release closed.
+
+A release of the avatar files alone, with no new npm package, is the exception: pass `--files-only` to `scripts/publish-release.sh` (or to `check-release.mjs`), and leave steps 7 and 8 out. `src/package.json` may then stay at its version, and the output records that it was not compared. The workflow on the tag does not know about the exception and will fail on such a tag; that is the record that the versions differ.
+
+### The examples after a release
 
 After `npm publish` of a new `rocketbox-threejs` version, move the three Vite examples (`examples/vite-library`, `examples/react-three-fiber` and `examples/react-avatar-table`) to it. Each pins the published version in its `package.json` and lockfile, so that it runs from a fresh clone:
 
@@ -251,7 +273,7 @@ node --test examples/examples.test.mjs
 
 `examples/cdn-library` has no `package.json`: it takes the loader from jsDelivr, at the same version. Change it by hand in three places: the `rocketbox-threejs@<version>` address in the import map of `examples/cdn-library/index.html`, the "pinned to" text in `examples/cdn-library/README.md`, and the `rocketbox-threejs` line under Versions in `examples/README.md`. The test above fails while the three disagree with the Vite examples, and `node scripts/check-release.mjs` fails on an import map that was left behind.
 
-Commit the three `package.json` and `package-lock.json` files with those three. The site does not wait for this: the Pages workflow builds the Vite examples on the repository's `src/lib/` (`--mode source`).
+Commit the three `package.json` and `package-lock.json` files with those three. The Vite examples on the site do not wait for this: the Pages workflow builds them on the repository's `src/lib/` (`--mode source`). The `cdn-library` page on the site is the committed file, so it runs the new version only after this pull request is deployed.
 
 When three.js moves in the `package.json` of the three Vite examples, move it by hand where Dependabot cannot: both three.js addresses in the import maps of `examples/plain-html/index.html`, `examples/cdn-library/index.html` and `examples/face-tracking/index.html`, `threeOrigin` in `examples/face-tracking/smoke.mjs`, the "pinned to" text in the READMEs of `plain-html` and `cdn-library`, and the three.js version under Versions in `examples/README.md` and in the READMEs of the Vite examples that name it. `node --test examples/examples.test.mjs` fails and names the file when an import map, `smoke.mjs` or `examples/README.md` was left behind.
 

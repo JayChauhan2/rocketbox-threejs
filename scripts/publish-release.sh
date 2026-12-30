@@ -16,8 +16,11 @@
 #                        out/report.json, or avatars that differ from the
 #                        catalogue (pipeline/avatars.json), only warn
 #
+# The steps of a whole release, in order (the release pull request, this
+# script, npm, the examples, the site), are in CONTRIBUTING.md, "Releasing".
+#
 # The avatars can't be built in CI (Blender, 11 GB of sources), so this runs
-# locally after:
+# locally, on main after the release pull request is merged, after:
 #
 #   npm run build                    # out/<Name>.<level>.glb, out/report.json
 #   node pipeline/build-anims.mjs    # out/animations/: the two clip sets
@@ -36,7 +39,7 @@
 # on the commit at HEAD, which must be on origin/main: the release pull
 # request is merged first, and the release is cut from main.
 # The Pages workflow deploys from the latest published release; run it by hand
-# after publishing (gh workflow run pages.yml).
+# after publishing (gh workflow run pages.yml --ref main).
 
 set -euo pipefail
 

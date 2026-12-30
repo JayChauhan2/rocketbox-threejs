@@ -198,3 +198,14 @@ test('the whole catalogue in the release is said so', () => {
   assert.match(out, /ok {4}2 avatars, the same as pipeline\/avatars\.json/);
   assert.doesNotMatch(out, /--allow-partial/);
 });
+
+test('--help prints the whole header, and an unknown option is exit code 2', () => {
+  const script = path.join(here, 'publish-release.sh');
+  const help = spawnSync('bash', [script, '--help'], { env, encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  const header = readFileSync(script, 'utf8').split('\n').slice(1);
+  const comment = header.slice(0, header.findIndex((line) => !line.startsWith('#'))).map((line) => line.replace(/^# ?/, ''));
+  assert.equal(help.stdout, comment.join('\n') + '\n');
+  assert.match(help.stdout, /CONTRIBUTING\.md/);
+  assert.equal(spawnSync('bash', [script, '--publish-now'], { env, encoding: 'utf8' }).status, 2);
+});
