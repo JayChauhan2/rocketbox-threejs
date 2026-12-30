@@ -163,3 +163,38 @@ test('uncommitted changes to a tracked file stop the release; an untracked file 
   assert.equal(code, 1, out);
   assert.match(out, /FAIL {2}uncommitted changes: package\.json/);
 });
+
+test('failed avatars stop the release unless --allow-partial', () => {
+  const root = fixture((data) => {
+    data.report.failed = [{ name: 'Male_Child_01', error: 'Blender' }];
+  });
+  const refused = dryRun(root);
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.out, /FAIL {2}report\.json lists 1 failed avatars: Male_Child_01 \(rebuild them, or pass --allow-partial\)/);
+  const allowed = dryRun(root, '--allow-partial');
+  assert.equal(allowed.code, 0, allowed.out);
+  assert.match(allowed.out, /warn {2}report\.json lists 1 failed avatars: Male_Child_01/);
+  assert.match(allowed.out, /--allow-partial: this release may lack avatars/);
+});
+
+test('a build of part of the catalogue stops the release unless --allow-partial', () => {
+  // index.json and report.json agree with each other, as after `package.mjs --allow-partial`.
+  const root = fixture((data) => {
+    data.catalogue.avatars.push({ id: 'Male_Child_01' });
+    data.index.avatars.push({ id: 'Stranger_01', levels: { mid: { bytes: 10 } } });
+    data.report.avatars.push({ name: 'Stranger_01', lods: { mid: { bytes: 10 } } });
+  });
+  const refused = dryRun(root);
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.out, /FAIL {2}index\.json has 3 avatars, pipeline\/avatars\.json 3; not in the release: Male_Child_01; not in the catalogue: Stranger_01/);
+  const allowed = dryRun(root, '--allow-partial');
+  assert.equal(allowed.code, 0, allowed.out);
+  assert.match(allowed.out, /warn {2}index\.json has 3 avatars, pipeline\/avatars\.json 3; not in the release: Male_Child_01/);
+});
+
+test('the whole catalogue in the release is said so', () => {
+  const { code, out } = dryRun(fixture());
+  assert.equal(code, 0, out);
+  assert.match(out, /ok {4}2 avatars, the same as pipeline\/avatars\.json/);
+  assert.doesNotMatch(out, /--allow-partial/);
+});
